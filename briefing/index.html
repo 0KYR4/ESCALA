@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Briefing Elétrico · Escala Engenharia</title>
+  <link rel="icon" type="image/png" href="../assets/escala-icon.png" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <div class="intro-splash" id="introSplash" hidden aria-label="Abertura Escala Engenharia">
+    <div class="intro-inner">
+      <div id="splashStage" class="splash-stage"></div>
+      <p class="splash-caption">Portal de Briefing Elétrico</p>
+    </div>
+    <button type="button" class="splash-skip" id="btnSkipSplash">Pular →</button>
+  </div>
+
+  <template id="splashTpl">
+    <svg viewBox="0 0 2064 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo Escala Engenharia">
+      <defs>
+        <linearGradient id="splashGrad" x1="0" x2="2064" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#0F235E" />
+          <stop offset="0.5" stop-color="#176766" />
+          <stop offset="0.82" stop-color="#39904B" />
+          <stop offset="1" stop-color="#49A730" />
+        </linearGradient>
+        <linearGradient id="splashGradIcon" x1="688.8" x2="1375.2" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#1E4A6A" />
+          <stop offset="1" stop-color="#2F8A5A" />
+        </linearGradient>
+        <linearGradient id="splashSheen" x1="0" x2="1">
+          <stop offset="0" stop-color="#FFF" stop-opacity="0" />
+          <stop offset="0.5" stop-color="#FFF" stop-opacity="0.38" />
+          <stop offset="1" stop-color="#FFF" stop-opacity="0" />
+        </linearGradient>
+        <clipPath id="splashForma">
+          <polygon points="303,5 2059,9 1945,466 1762,612 5,612 120,152" />
+        </clipPath>
+        <image id="splashImgEscala" href="../assets/escala-word.png" x="0" y="0" width="2064" height="360" />
+        <image id="splashImgEng" href="../assets/engenharia-word.png" x="0" y="360" width="2064" height="260" />
+        <clipPath id="splashClipScala">
+          <polygon points="572.7,90 2200,90 2200,370 499.1,370" />
+        </clipPath>
+        <mask id="splashMaskEscala" maskUnits="userSpaceOnUse">
+          <rect class="sp-mescala" x="520" y="0" width="1600" height="360" fill="#FFF" />
+        </mask>
+        <mask id="splashMaskEng" maskUnits="userSpaceOnUse">
+          <rect class="sp-meng" x="0" y="360" width="2064" height="260" fill="#FFF" />
+        </mask>
+      </defs>
+
+      <g class="sp-icone">
+        <polygon data-morph="badge" points="949.2,45.1 1375.2,49.3 1275.6,447.1 1116.0,574.9 688.8,574.9 788.4,173.5" fill="url(#splashGrad)"></polygon>
+        <polygon data-morph="badge" class="sp-branco" points="949.2,45.1 1375.2,49.3 1275.6,447.1 1116.0,574.9 688.8,574.9 788.4,173.5" fill="#FFF"></polygon>
+        <polygon data-morph="e" class="sp-egrad" points="928.8,178.9 1205.4,178.9 1186.2,249.1 993.0,249.1 985.8,277.3 1179.0,277.3 1161.6,343.3 968.4,343.3 960.6,370.9 1153.8,370.9 1135.2,441.1 858.6,441.1" fill="url(#splashGradIcon)"></polygon>
+        <polygon data-morph="e" class="sp-ebranco" points="928.8,178.9 1205.4,178.9 1186.2,249.1 993.0,249.1 985.8,277.3 1179.0,277.3 1161.6,343.3 968.4,343.3 960.6,370.9 1153.8,370.9 1135.2,441.1 858.6,441.1" fill="#FFF"></polygon>
+      </g>
+
+      <g clip-path="url(#splashClipScala)">
+        <g mask="url(#splashMaskEscala)">
+          <use class="sp-escala" href="#splashImgEscala" />
+        </g>
+      </g>
+      <g mask="url(#splashMaskEng)">
+        <use class="sp-eng" href="#splashImgEng" />
+      </g>
+
+      <g clip-path="url(#splashForma)">
+        <rect class="sp-brilho" x="0" y="-50" width="260" height="720" fill="url(#splashSheen)" />
+      </g>
+    </svg>
+  </template>
+
+  <div class="progress-track" id="progressTrack" aria-hidden="true">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top" id="brandHome" aria-label="Escala Engenharia">
+        <img src="../assets/escala-logo.png" alt="Escala Engenharia" class="brand-logo" />
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-tag">Briefing Elétrico</span>
+      </a>
+
+      <nav class="step-pills" id="stepPills" aria-label="Etapas do briefing"></nav>
+    </div>
+  </header>
+
+  <main class="main-shell" id="top">
+    <div id="stepMount" class="step-mount" aria-live="polite"></div>
+  </main>
+
+  <footer class="action-bar" id="actionBar">
+    <div class="action-inner">
+      <div class="action-left">
+        <button type="button" class="btn-ghost" id="btnPrev">← Voltar</button>
+        <button type="button" class="btn-clear" id="btnReset">Limpar rascunho</button>
+      </div>
+      <div class="action-right">
+        <span class="save-indicator" id="saveIndicator">Rascunho salvo</span>
+        <button type="button" class="btn-primary" id="btnNext">Continuar</button>
+      </div>
+    </div>
+  </footer>
+
+  <div class="modal-backdrop" id="linkModal" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow" style="margin-bottom:4px">Uso interno · Equipe Escala</span>
+          <h2 id="linkModalTitle" class="modal-title">Gerar link com chave do empreendimento</h2>
+        </div>
+        <button type="button" class="btn-clear" id="btnCloseModal" style="font-size:18px;color:var(--ink-muted)">✕</button>
+      </div>
+      <p class="section-desc" style="margin-bottom:18px">
+        O cliente abrirá o site já com a tela de confirmação desse empreendimento para garantir que o briefing pertence à obra correta.
+      </p>
+      <div class="field-grid">
+        <div class="field">
+          <label for="genChave">Chave do empreendimento</label>
+          <input id="genChave" class="input" type="text" placeholder="Ex.: ESC-2026-14" />
+        </div>
+        <div class="field">
+          <label for="genCidade">Cidade / Estado <span class="field-hint">opcional</span></label>
+          <input id="genCidade" class="input" type="text" placeholder="Ex.: Ribeirão Preto / SP" />
+        </div>
+        <div class="field field-full">
+          <label for="genProp">Construtora / Proprietário</label>
+          <input id="genProp" class="input" type="text" placeholder="Ex.: Bild Desenvolvimento" />
+        </div>
+        <div class="field field-full">
+          <label for="genEmp">Nome do empreendimento</label>
+          <input id="genEmp" class="input" type="text" placeholder="Ex.: Residencial Jorge Tibiriçá" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="btnGenCopy">Gerar e copiar link</button>
+        <span class="cep-status" id="genStatus"></span>
+      </div>
+      <div class="generated-box" id="genResultWrap" hidden>
+        <input type="text" class="input" id="genResultUrl" readonly />
+      </div>
+    </div>
+  </div>
+
+  <script src="../core/store.js"></script>
+  <script src="../core/dialogs.js"></script>
+  <script src="../core/tensao.js"></script>
+  <script src="../core/splash.js"></script>
+  <script src="../app.js"></script>
+</body>
+</html>

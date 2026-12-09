@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Escala Engenharia · Portal Técnico</title>
+  <link rel="icon" type="image/png" href="assets/escala-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="intro-splash" id="introSplash" hidden aria-label="Abertura Escala Engenharia">
+    <div class="intro-inner">
+      <div id="splashStage" class="splash-stage"></div>
+      <p class="splash-caption">Escala Engenharia</p>
+    </div>
+    <button type="button" class="splash-skip" id="btnSkipSplash">Pular →</button>
+  </div>
+
+  <template id="splashTpl">
+    <svg viewBox="0 0 2064 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo Escala Engenharia">
+      <defs>
+        <linearGradient id="splashGrad" x1="0" x2="2064" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#0F235E" />
+          <stop offset="0.5" stop-color="#176766" />
+          <stop offset="0.82" stop-color="#39904B" />
+          <stop offset="1" stop-color="#49A730" />
+        </linearGradient>
+        <linearGradient id="splashGradIcon" x1="688.8" x2="1375.2" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#1E4A6A" />
+          <stop offset="1" stop-color="#2F8A5A" />
+        </linearGradient>
+        <linearGradient id="splashSheen" x1="0" x2="1">
+          <stop offset="0" stop-color="#FFF" stop-opacity="0" />
+          <stop offset="0.5" stop-color="#FFF" stop-opacity="0.38" />
+          <stop offset="1" stop-color="#FFF" stop-opacity="0" />
+        </linearGradient>
+        <clipPath id="splashForma">
+          <polygon points="303,5 2059,9 1945,466 1762,612 5,612 120,152" />
+        </clipPath>
+        <image id="splashImgEscala" href="assets/escala-word.png" x="0" y="0" width="2064" height="360" />
+        <image id="splashImgEng" href="assets/engenharia-word.png" x="0" y="360" width="2064" height="260" />
+        <clipPath id="splashClipScala">
+          <polygon points="572.7,90 2200,90 2200,370 499.1,370" />
+        </clipPath>
+        <mask id="splashMaskEscala" maskUnits="userSpaceOnUse">
+          <rect class="sp-mescala" x="520" y="0" width="1600" height="360" fill="#FFF" />
+        </mask>
+        <mask id="splashMaskEng" maskUnits="userSpaceOnUse">
+          <rect class="sp-meng" x="0" y="360" width="2064" height="260" fill="#FFF" />
+        </mask>
+      </defs>
+
+      <g class="sp-icone">
+        <polygon data-morph="badge" points="949.2,45.1 1375.2,49.3 1275.6,447.1 1116.0,574.9 688.8,574.9 788.4,173.5" fill="url(#splashGrad)"></polygon>
+        <polygon data-morph="badge" class="sp-branco" points="949.2,45.1 1375.2,49.3 1275.6,447.1 1116.0,574.9 688.8,574.9 788.4,173.5" fill="#FFF"></polygon>
+        <polygon data-morph="e" class="sp-egrad" points="928.8,178.9 1205.4,178.9 1186.2,249.1 993.0,249.1 985.8,277.3 1179.0,277.3 1161.6,343.3 968.4,343.3 960.6,370.9 1153.8,370.9 1135.2,441.1 858.6,441.1" fill="url(#splashGradIcon)"></polygon>
+        <polygon data-morph="e" class="sp-ebranco" points="928.8,178.9 1205.4,178.9 1186.2,249.1 993.0,249.1 985.8,277.3 1179.0,277.3 1161.6,343.3 968.4,343.3 960.6,370.9 1153.8,370.9 1135.2,441.1 858.6,441.1" fill="#FFF"></polygon>
+      </g>
+
+      <g clip-path="url(#splashClipScala)">
+        <g mask="url(#splashMaskEscala)">
+          <use class="sp-escala" href="#splashImgEscala" />
+        </g>
+      </g>
+      <g mask="url(#splashMaskEng)">
+        <use class="sp-eng" href="#splashImgEng" />
+      </g>
+
+      <g clip-path="url(#splashForma)">
+        <rect class="sp-brilho" x="0" y="-50" width="260" height="720" fill="url(#splashSheen)" />
+      </g>
+    </svg>
+  </template>
+
+  <div class="progress-track" aria-hidden="true">
+    <div class="progress-fill" style="width:100%"></div>
+  </div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="Escala Engenharia">
+        <img src="assets/escala-logo.png" alt="Escala Engenharia" class="brand-logo" />
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-tag">Portal Técnico</span>
+      </a>
+
+      <nav class="home-nav" aria-label="Navegação principal">
+        <a href="briefing/" class="step-pill">Briefing</a>
+        <a href="admin.html" class="step-pill">Painel</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-shell home-shell">
+    <section class="home-hero">
+      <span class="eyebrow">Escala Engenharia · Projetos Elétricos</span>
+      <h1 class="welcome-title">Projetos elétricos com clareza desde o primeiro passo.</h1>
+      <p class="welcome-lead">
+        Portal digital da Escala Engenharia para envio de briefings técnicos e acompanhamento de empreendimentos.
+      </p>
+      <div class="home-actions">
+        <a href="briefing/" class="btn-primary">Acessar Briefing Elétrico</a>
+        <a href="admin.html" class="btn-secondary">Painel da Equipe</a>
+      </div>
+    </section>
+
+    <section class="home-pillars" aria-label="Pilares do portal">
+      <div>
+        <span class="home-pillar-num">01</span>
+        <h2 class="home-pillar-title">Briefing Guiado</h2>
+        <p class="home-pillar-desc">Levantamento em etapas simples com validação de chave, endereço, KMZ e cargas da obra.</p>
+      </div>
+      <div>
+        <span class="home-pillar-num">02</span>
+        <h2 class="home-pillar-title">Diretriz Técnica</h2>
+        <p class="home-pillar-desc">Definição transparente de tensão da cidade, iluminação em 127 V e tomadas em 220 V.</p>
+      </div>
+      <div>
+        <span class="home-pillar-num">03</span>
+        <h2 class="home-pillar-title">Gestão Centralizada</h2>
+        <p class="home-pillar-desc">Controle de empreendimentos, links exclusivos para clientes e revisão das fichas em PDF.</p>
+      </div>
+    </section>
+
+    <div class="welcome-footer-links">
+      <button type="button" class="text-link-subtle" id="btnHomeReplay">↺ Rever abertura</button>
+      <span class="field-hint">Escala Engenharia</span>
+    </div>
+  </main>
+
+  <script src="core/splash.js"></script>
+  <script src="home.js"></script>
+</body>
+</html>
