@@ -1120,7 +1120,7 @@ body {
   }
 
   .save-indicator,
-  .btn-clear {
+  .action-inner .btn-clear {
     display: none;
   }
 }

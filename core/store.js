@@ -551,8 +551,8 @@
     }) || null;
   }
 
-  function nextProjectKey() {
-    const used = getProjects().map(function (p) { return String(p.chave || "").toUpperCase(); });
+  function nextProjectKey(projects = getProjects()) {
+    const used = projects.map(function (p) { return String(p.chave || "").trim().toUpperCase(); });
     const year = new Date().getFullYear();
     let n = used.length + 1;
     while (used.indexOf("ESC-" + year + "-" + String(n).padStart(2, "0")) !== -1) n++;

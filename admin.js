@@ -27,12 +27,18 @@
   }
 
   let privateLoaded = false;
+  let privateLoading = false;
   function loadPrivateModules() {
     if (privateLoaded || !S.getFlags().privateMode) return;
     privateLoaded = true;
+    privateLoading = true;
     const tag = document.createElement("script");
-    tag.src = "modules/privado/index.js";
-    tag.onerror = function () { tag.remove(); };
+    tag.type = "module";
+    tag.src = "modules/privado/index.js?v=20261210-2";
+    tag.onload = tag.onerror = function () {
+      privateLoading = false;
+      render();
+    };
     document.body.appendChild(tag);
   }
 
@@ -233,6 +239,15 @@
     };
   }
 
+  function renderPrivateUnavailable(title) {
+    document.title = title + " · Painel Escala";
+    adminMount.innerHTML = '<header class="module-head"><h1 class="admin-title">' + S.esc(title) + '</h1></header>' +
+      '<div class="project-panel"><p class="admin-sub" role="status">Não foi possível carregar este módulo.</p>' +
+      '<div class="project-link-client"><button type="button" class="btn-secondary-sm" id="retryPrivateModule">' +
+      'Tentar novamente</button></div></div>';
+    adminMount.querySelector("#retryPrivateModule").onclick = function () { global.location.reload(); };
+  }
+
   function render() {
     const route = parseRoute();
     const navClients = document.getElementById("navClients");
@@ -248,10 +263,23 @@
 
     const mod = findModule(route.module);
     if (!mod) {
+      if (S.getFlags().privateMode && (route.module === "equipe" || route.module === "gantt")) {
+        if (privateLoading) adminMount.innerHTML = '<p class="admin-sub" role="status">Carregando módulo…</p>';
+        else renderPrivateUnavailable(route.module === "equipe" ? "Equipe" : "Cronograma");
+        return;
+      }
       go("");
       return;
     }
-    const out = mod.renderPage ? mod.renderPage(route.section) : renderModule(mod, route.section);
+    let out;
+    try {
+      out = mod.renderPage ? mod.renderPage(route.section) : renderModule(mod, route.section);
+    } catch (error) {
+      if (!mod.hiddenByDefault) throw error;
+      console.error(error);
+      renderPrivateUnavailable(mod.title);
+      return;
+    }
     adminMount.innerHTML = out.html;
     document.title = (out.title || mod.title) + " · Painel Escala";
     if (out.section && typeof out.section.bind === "function") out.section.bind(adminMount, ctx);

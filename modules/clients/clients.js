@@ -4,6 +4,8 @@
   const S = global.EscalaStore;
   const esc = S.esc;
   const collapsedWorks = new Set();
+  let searchQuery = "";
+  const searchText = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 
   function clientOptions(clients, selectedId) {
     return clients.slice().sort(function (a, b) {
@@ -137,14 +139,23 @@
     );
   }
 
-  function renderClients() {
+  function renderClientRows() {
     const clients = S.getClients().sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); });
     const projects = S.getProjects();
     const latest = S.latestBriefingsByKey(S.getSubmissions());
+    const terms = searchText(searchQuery).trim().split(/\s+/).filter(Boolean);
+    const searching = terms.length > 0;
     const rows = clients.map(function (client) {
       const contact = [client.contato, client.email, client.telefone].filter(Boolean);
-      const works = projects.filter(function (project) { return project.clientId === client.id; });
-      const open = !collapsedWorks.has(client.id);
+      const clientText = searchText([client.nome, ...contact].join(" "));
+      const clientMatches = terms.every(term => clientText.includes(term));
+      const clientWorks = projects.filter(project => project.clientId === client.id);
+      const works = clientMatches ? clientWorks : clientWorks.filter(function (project) {
+        const workText = clientText + " " + searchText([project.empreendimento, project.chave].join(" "));
+        return terms.every(term => workText.includes(term));
+      });
+      if (!clientMatches && !works.length) return "";
+      const open = searching || !collapsedWorks.has(client.id);
       const worksId = "client-works-" + esc(encodeURIComponent(client.id));
       return (
         '<article class="client-row"><div class="client-heading">' +
@@ -169,35 +180,42 @@
       );
     }).join("");
 
-    return (
-      '<div class="admin-toolbar"><button type="button" class="btn-primary btn-compact" id="btnNewClient">+ Novo cliente</button></div>' +
-      '<div class="client-list">' + (rows || '<p class="admin-empty">Nenhum cliente cadastrado.</p>') + "</div>"
-    );
+    return rows || '<p class="admin-empty">' + (searching ? "Nenhum cliente ou empreendimento encontrado." : "Nenhum cliente cadastrado.") + "</p>";
+  }
+
+  function renderClients() {
+    return '<div class="admin-toolbar"><input type="search" class="input admin-search" id="clientSearch" ' +
+      'aria-label="Buscar cliente, empreendimento ou chave" placeholder="Buscar cliente, obra ou chave..." value="' + esc(searchQuery) + '">' +
+      '<div class="toolbar-actions"><button type="button" class="btn-primary btn-compact" id="btnNewClient">+ Novo cliente</button></div></div>' +
+      '<div class="client-list">' + renderClientRows() + '</div>';
   }
 
   function bindClients(mount, ctx) {
     mount.querySelector("#btnNewClient").addEventListener("click", function () { openClientDialog(ctx); });
-    mount.querySelectorAll("[data-client-works]").forEach(function (button) {
-      button.addEventListener("click", function () {
+    const results = mount.querySelector(".client-list");
+    mount.querySelector("#clientSearch").addEventListener("input", function (event) {
+      searchQuery = event.target.value;
+      results.innerHTML = renderClientRows();
+    });
+    results.addEventListener("click", function (event) {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.hasAttribute("data-client-works")) {
         const list = document.getElementById(button.getAttribute("aria-controls"));
         list.hidden = !list.hidden;
         button.setAttribute("aria-expanded", String(!list.hidden));
-        if (list.hidden) collapsedWorks.add(button.dataset.clientWorks);
-        else collapsedWorks.delete(button.dataset.clientWorks);
-      });
-    });
-    mount.querySelectorAll("[data-edit-client]").forEach(function (button) {
-      button.addEventListener("click", function () {
+        if (!searchQuery.trim()) {
+          if (list.hidden) collapsedWorks.add(button.dataset.clientWorks);
+          else collapsedWorks.delete(button.dataset.clientWorks);
+        }
+      } else if (button.hasAttribute("data-edit-client")) {
         const client = S.findClient(button.dataset.editClient);
         if (client) openClientDialog(ctx, { client: client });
-      });
-    });
-    mount.querySelectorAll("[data-use-contact]").forEach(function (button) {
-      button.addEventListener("click", function () {
+      } else if (button.hasAttribute("data-use-contact")) {
         const briefing = S.getSubmissions().find(function (item) { return item.id === button.dataset.useContact; });
         const client = S.findClient(button.dataset.clientId);
         if (client && briefing) openClientDialog(ctx, { client: client, sourceBriefing: briefing });
-      });
+      }
     });
   }
 
