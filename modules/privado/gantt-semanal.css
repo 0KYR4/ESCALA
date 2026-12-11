@@ -39,7 +39,6 @@
   .w-sec-row { background: #f1f5f9; font-weight: 700; }
   .w-sec-row .w-group-row { background: #f1f5f9; }
   .w-parent-row { font-weight: 600; }
-  .w-lvl-1, .w-lvl-1 .w-cell-sticky { background: #f5f8ff; }
   .w-lvl-2.w-parent-row, .w-lvl-2.w-parent-row .w-cell-sticky { background: #f8f5ff; }
   .w-lvl-3.w-parent-row, .w-lvl-3.w-parent-row .w-cell-sticky { background: #f0f9ff; }
   .w-lvl-4.w-parent-row, .w-lvl-4.w-parent-row .w-cell-sticky { background: #fffbeb; }
@@ -363,7 +362,7 @@
 .gantt-scroll .w-hdr > .w-cell-sticky { z-index: 35; }
 .g-bar-tools .w-ctrl { min-height: 0; padding: 1px 5px; }
 .w-sec-row, .w-sec-row .w-group-row { background: var(--surface-soft); color: var(--brand-navy); }
-.w-lvl-1, .w-lvl-1 .w-cell-sticky { background: var(--surface-selected); }
+.w-lvl-1, .w-lvl-1 .w-cell-sticky { background: var(--canvas); }
 .w-lvl-2.w-parent-row, .w-lvl-2.w-parent-row .w-cell-sticky,
 .w-lvl-3.w-parent-row, .w-lvl-3.w-parent-row .w-cell-sticky,
 .w-lvl-4.w-parent-row, .w-lvl-4.w-parent-row .w-cell-sticky { background: #fafafc; }

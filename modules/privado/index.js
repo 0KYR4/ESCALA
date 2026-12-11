@@ -1,5 +1,5 @@
 /* Cronograma, equipe e vínculos com a carteira de empreendimentos. */
-import "./gantt.js?v=20261211";
+import "./gantt.js?v=20261211-2";
 import "./equipe-dados.js?v=20261210-2";
 import "./gantt-dados.js";
 import "./gantt-vinculos.js?v=20261211";

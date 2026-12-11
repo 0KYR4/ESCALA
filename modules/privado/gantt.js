@@ -418,7 +418,7 @@
         id: "gantt",
         label: "Gantt da equipe",
         render: function () {
-          return '<iframe class="gantt-team-frame" src="modules/privado/gantt-semanal.html?v=20261211" title="Gantt semanal da equipe"></iframe>' +
+          return '<iframe class="gantt-team-frame" src="modules/privado/gantt-semanal.html?v=20261211-2" title="Gantt semanal da equipe"></iframe>' +
             '<div class="gantt-horizontal-bar"><div class="gantt-horizontal-scroll" role="region" tabindex="0" aria-label="Rolagem horizontal do Gantt"><div></div></div></div>';
         }
       },
