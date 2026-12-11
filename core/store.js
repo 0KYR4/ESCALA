@@ -407,7 +407,7 @@
   }
 
   function getProjects() {
-    const projects = loadList(KEYS.projects, DEMO_PROJECTS);
+    const projects = loadList(KEYS.projects, global.EscalaPublishedData?.projects || DEMO_PROJECTS);
     let migrated = false;
     projects.forEach(function (project) {
       if (project.clientId) return;
@@ -429,7 +429,7 @@
   }
 
   function getClients() {
-    const clients = loadList(KEYS.clients, []);
+    const clients = loadList(KEYS.clients, global.EscalaPublishedData?.clients || []);
     const projects = getProjects();
     const missingDemos = DEMO_CLIENTS.filter(function (demo) {
       return projects.some(function (project) { return project.clientId === demo.id; }) &&
@@ -560,7 +560,7 @@
   }
 
   function getSubmissions() {
-    return loadList(KEYS.submissions, DEMO_SUBMISSIONS);
+    return loadList(KEYS.submissions, global.EscalaPublishedData?.submissions || DEMO_SUBMISSIONS);
   }
 
   function briefingKey(submission) {
@@ -640,6 +640,70 @@
     return true;
   }
 
+  function applyPublishedData(data) {
+    if (!data) return;
+    const marker = "escala_publicacao_dados";
+    if (global.localStorage.getItem(marker) === JSON.stringify(data.version)) return;
+
+    const clients = new Map(getClients().map(client => [client.id, client]));
+    for (const client of data.clients) {
+      const current = clients.get(client.id);
+      if (!current || (current.demo && !client.demo)) clients.set(client.id, client);
+    }
+
+    const submissions = new Map(getSubmissions().filter(submission =>
+      !DEMO_SUBMISSIONS.some(sample => sample.id === submission.id && sample.geradoEm === submission.geradoEm)
+    ).map(submission => [submission.id, submission]));
+    for (const submission of data.submissions) {
+      if (!submissions.has(submission.id)) submissions.set(submission.id, submission);
+    }
+    const briefingKeys = new Set([...submissions.values()].map(briefingKey));
+    const projects = new Map(getProjects().map(project => [project.id, project]));
+    const keyOf = project => String(project.chave || "").trim().toUpperCase();
+    const keyCounts = new Map();
+    for (const project of projects.values()) {
+      const key = keyOf(project);
+      keyCounts.set(key, (keyCounts.get(key) || 0) + 1);
+    }
+
+    const publishedIds = new Set(data.projects.map(project => project.id));
+    const keepKey = project => {
+      const key = keyOf(project);
+      return !publishedIds.has(project.id) || !project.ganttBranches || keyCounts.get(key) === 1 || briefingKeys.has(key);
+    };
+    const reserved = new Set([...projects.values()].filter(keepKey).map(keyOf));
+    for (const project of data.projects) {
+      const current = projects.get(project.id);
+      const sample = DEMO_PROJECTS.find(demo => demo.id === project.id);
+      const isExample = sample && current && Object.keys(sample).every(field => current[field] === sample[field]);
+      const record = current && !isExample ? { ...project, ...current } : { ...project };
+      if (!current || !keepKey(current)) {
+        const key = keyOf(project);
+        record.chave = reserved.has(key) ? nextProjectKey([
+          ...data.projects, ...[...reserved].map(chave => ({ chave }))
+        ]) : project.chave;
+        reserved.add(keyOf(record));
+      }
+      projects.set(record.id, record);
+    }
+
+    const peopleKey = "escala_equipe_v1";
+    const activitiesKey = "escala_gantt_v1";
+    const mergeList = (saved, published) => {
+      const byId = new Map(published.map(item => [item.id, item]));
+      for (const item of saved) byId.set(item.id, item);
+      return [...byId.values()];
+    };
+    writeRecords([
+      [KEYS.clients, [...clients.values()]],
+      [KEYS.projects, [...projects.values()]],
+      [KEYS.submissions, [...submissions.values()]],
+      [peopleKey, mergeList(loadList(peopleKey, []), data.team)],
+      [activitiesKey, mergeList(loadList(activitiesKey, []), data.activities)],
+      [marker, data.version]
+    ]);
+  }
+
   function restoreDemos() {
     saveProjects(JSON.parse(JSON.stringify(DEMO_PROJECTS)));
     saveSubmissions(JSON.parse(JSON.stringify(DEMO_SUBMISSIONS)));
@@ -682,4 +746,6 @@
     importFullBackup: importFullBackup,
     restoreDemos: restoreDemos
   };
+  try { applyPublishedData(global.EscalaPublishedData); }
+  catch (error) { console.error("Falha ao carregar os dados publicados da Escala.", error); }
 })(window);

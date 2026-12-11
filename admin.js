@@ -21,22 +21,15 @@
   const btnCloseDetail = document.getElementById("btnCloseDetail");
   const toastPill = document.getElementById("toastPill");
 
-  const params = new URLSearchParams(global.location.search);
-  if (params.get("privado") === "1") {
-    S.setFlag("privateMode", true);
-  }
+  let scheduleLoading = true;
+  const scheduleModules = { equipe: "Equipe", gantt: "Cronograma" };
 
-  let privateLoaded = false;
-  let privateLoading = false;
-  function loadPrivateModules() {
-    if (privateLoaded || !S.getFlags().privateMode) return;
-    privateLoaded = true;
-    privateLoading = true;
+  function loadScheduleModules() {
     const tag = document.createElement("script");
     tag.type = "module";
-    tag.src = "modules/privado/index.js?v=20261210-2";
+    tag.src = "modules/privado/index.js?v=20261211";
     tag.onload = tag.onerror = function () {
-      privateLoading = false;
+      scheduleLoading = false;
       render();
     };
     document.body.appendChild(tag);
@@ -94,20 +87,12 @@
   }
 
   function getVisibleModules() {
-    const flags = S.getFlags();
-    return MODULES.filter(function (mod) {
-      if (mod.system) return false;
-      if (!mod.hiddenByDefault) return true;
-      return flags.privateMode;
-    }).sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
+    return MODULES.filter(function (mod) { return !mod.system; })
+      .sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
   }
 
   function findModule(id) {
-    return MODULES.find(function (m) {
-      if (m.id !== id) return false;
-      if (m.hiddenByDefault && !S.getFlags().privateMode) return false;
-      return true;
-    });
+    return MODULES.find(function (mod) { return mod.id === id; });
   }
 
   function parseRoute() {
@@ -149,7 +134,7 @@
       .map(function (m) {
         const st = typeof m.stat === "function" ? m.stat() : null;
         return (
-          '<a class="module-card' + (m.hiddenByDefault ? " is-private" : "") + '" href="#/' + S.esc(m.id) + '">' +
+          '<a class="module-card" href="#/' + S.esc(m.id) + '">' +
           '<span class="module-kicker">' + S.esc(m.kicker || "Módulo") + "</span>" +
           '<span class="module-title">' + S.esc(m.title) + "</span>" +
           '<span class="module-desc">' + S.esc(m.description || "") + "</span>" +
@@ -239,13 +224,13 @@
     };
   }
 
-  function renderPrivateUnavailable(title) {
+  function renderModuleUnavailable(title) {
     document.title = title + " · Painel Escala";
     adminMount.innerHTML = '<header class="module-head"><h1 class="admin-title">' + S.esc(title) + '</h1></header>' +
       '<div class="project-panel"><p class="admin-sub" role="status">Não foi possível carregar este módulo.</p>' +
-      '<div class="project-link-client"><button type="button" class="btn-secondary-sm" id="retryPrivateModule">' +
+      '<div class="project-link-client"><button type="button" class="btn-secondary-sm" id="retryModule">' +
       'Tentar novamente</button></div></div>';
-    adminMount.querySelector("#retryPrivateModule").onclick = function () { global.location.reload(); };
+    adminMount.querySelector("#retryModule").onclick = function () { global.location.reload(); };
   }
 
   function render() {
@@ -263,9 +248,9 @@
 
     const mod = findModule(route.module);
     if (!mod) {
-      if (S.getFlags().privateMode && (route.module === "equipe" || route.module === "gantt")) {
-        if (privateLoading) adminMount.innerHTML = '<p class="admin-sub" role="status">Carregando módulo…</p>';
-        else renderPrivateUnavailable(route.module === "equipe" ? "Equipe" : "Cronograma");
+      if (Object.hasOwn(scheduleModules, route.module)) {
+        if (scheduleLoading) adminMount.innerHTML = '<p class="admin-sub" role="status">Carregando módulo…</p>';
+        else renderModuleUnavailable(scheduleModules[route.module]);
         return;
       }
       go("");
@@ -275,9 +260,9 @@
     try {
       out = mod.renderPage ? mod.renderPage(route.section) : renderModule(mod, route.section);
     } catch (error) {
-      if (!mod.hiddenByDefault) throw error;
+      if (!Object.hasOwn(scheduleModules, mod.id)) throw error;
       console.error(error);
-      renderPrivateUnavailable(mod.title);
+      renderModuleUnavailable(mod.title);
       return;
     }
     adminMount.innerHTML = out.html;
@@ -300,15 +285,6 @@
       e.preventDefault();
       btnSaveNewProj.click();
       return;
-    }
-    if (e.altKey && (e.key === "g" || e.key === "G")) {
-      e.preventDefault();
-      const next = !S.getFlags().privateMode;
-      S.setFlag("privateMode", next);
-      if (next) loadPrivateModules();
-      const current = findModule(parseRoute().module);
-      if (!next && parseRoute().module && !current) go("");
-      else render();
     }
   });
 
@@ -368,6 +344,6 @@
   }
 
   global.EscalaPanel = { render: render };
-  loadPrivateModules();
+  loadScheduleModules();
   render();
 })(window);

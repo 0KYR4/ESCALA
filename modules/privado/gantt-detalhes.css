@@ -1,0 +1,162 @@
+.wl-task-panel {
+  position: fixed;
+  inset: var(--gantt-panel-top, 0px) var(--gantt-panel-right, 0px) var(--gantt-panel-bottom, 0px) auto;
+  z-index: 60;
+  width: min(400px, calc(100% - var(--gantt-panel-right, 0px)));
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 13px 16px 24px;
+  overflow: auto;
+  border: 0;
+  border-inline-start: 1px solid var(--divider);
+  border-block-start: 1px solid var(--divider);
+  border-start-start-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--ink);
+  box-shadow: -6px 0 24px rgba(15, 35, 94, .09);
+  scrollbar-width: thin;
+  font-size: 13px;
+  overscroll-behavior: contain;
+}
+
+.wl-task-panel-head {
+  position: sticky;
+  top: -13px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  background: var(--surface-soft);
+}
+.wl-task-panel #wlTaskClose { font-size: 19px; width: 30px; padding: 0; }
+.wl-task-status { padding: 4px 9px; border-radius: var(--radius-pill); background: var(--surface-selected); color: var(--brand-teal); font: 600 11px var(--font-body); }
+.wl-task-status[data-status="late"] { background: var(--impact-bg); color: var(--impact-ink); }
+.wl-task-status[data-status="absence"] { background: #efe7f8; color: #62478a; }
+#wlTaskTitle { margin: 6px 0 12px; color: var(--brand-navy); font: 650 17px/1.25 var(--font-display); letter-spacing: -.015em; }
+#wlTaskRename { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 0; border: 0; border-radius: 5px; color: inherit; font: inherit; text-align: left; background: transparent; cursor: pointer; overflow-wrap: anywhere; }
+#wlTaskRename:hover { background: var(--surface-selected); }
+#wlTaskRename svg { flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 5px; background: var(--canvas); color: var(--brand-teal); }
+#wlTaskRenameForm { margin-bottom: 12px; }
+.wl-task-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wl-task-overview-card { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 60px; padding: 8px; border: 1px solid var(--divider); border-radius: var(--radius-md); background: var(--canvas); }
+.wl-task-overview-card small, .wl-task-overview-card strong { display: block; overflow-wrap: anywhere; }
+.wl-task-overview-card small { margin-bottom: 3px; color: var(--ink-muted); font-size: 10px; }
+.wl-task-overview-card strong { font-size: 12px; line-height: 1.25; }
+#wlTaskOwnerButton { min-width: 0; padding: 0 0 3px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; }
+#wlTaskOwnerButton:disabled { cursor: default; }
+.wl-task-icon { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-selected); color: var(--brand-teal); font-size: 10px; font-weight: 700; }
+svg.wl-task-icon { padding: 5px; }
+.wl-task-dates-card { flex-wrap: wrap; }
+#wlTaskEditDates { margin-inline-start: auto; min-height: 22px; padding: 0 4px; font-size: 10px; color: var(--brand-teal); }
+#wlTaskEditDates[hidden], .wl-task-panel form[hidden] { display: none; }
+.wl-task-progress { margin-top: 12px; color: var(--ink-muted); font-size: 11px; }
+.wl-task-progress progress { display: block; width: 100%; height: 5px; margin-bottom: 4px; accent-color: var(--brand-teal); }
+.wl-task-progress progress::-webkit-progress-bar { background: var(--hairline); border-radius: 5px; }
+.wl-task-progress progress::-webkit-progress-value { background: var(--brand-teal); border-radius: 5px; }
+.wl-task-section { margin-top: 16px; }
+.wl-task-section h3 { margin: 0 0 8px; color: var(--brand-navy); font-size: 13px; }
+.wl-task-project label { display: block; margin-bottom: 5px; color: var(--brand-navy); font-weight: 600; }
+.wl-task-project .select { min-height: 34px; height: auto; font-size: 12px; }
+.wl-task-project p { margin: 5px 0; }
+.wl-task-project a { margin-top: 7px; }
+.wl-task-project [hidden] { display: none; }
+.wl-task-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.wl-task-section-head h3 { margin: 0; }
+#wlTaskShowAdd { padding: 5px 7px; border-radius: var(--radius-sm); background: var(--canvas); color: var(--brand-teal); font-size: 11px; }
+.wl-task-editor, .wl-task-note { padding: 10px; border: 1px solid var(--divider); border-radius: var(--radius-md); background: var(--canvas); }
+.wl-task-editor { margin-top: 10px; }
+.wl-task-date-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wl-task-date-fields .field { display: grid; gap: 4px; min-width: 0; color: var(--ink-muted); font-size: 11px; }
+.wl-task-date-fields .input { min-width: 0; min-height: 34px; height: auto; padding: 6px 8px; color: var(--ink); font-size: 13px; }
+.wl-task-date-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+#wlTaskDatesFeedback, #wlTaskDatesSummary p { color: var(--ink-muted); font-size: 11px; }
+#wlTaskDatesFeedback[data-error="true"] { color: var(--impact-ink); }
+#wlTaskDatesSummary p { margin: 3px 0 0; }
+#wlTaskCount { margin-left: 4px; color: var(--ink-muted); font-weight: 500; }
+#wlTaskChecklist { margin: 0; padding: 0; list-style: none; }
+#wlTaskChecklist label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; overflow-wrap: anywhere; }
+#wlTaskChecklist input { flex: none; margin: 0; accent-color: var(--brand-teal); }
+.wl-task-form { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.wl-task-form input { min-width: 0; min-height: 34px; padding-block: 6px; font-size: 13px; }
+.wl-task-note textarea { display: block; height: auto; min-height: 70px; padding-block: 8px; border-color: transparent; background: var(--surface-soft); font-size: 13px; resize: vertical; }
+.wl-task-note textarea:focus { border-color: var(--brand-teal); }
+.wl-task-note > label { display: block; margin-bottom: 5px; color: var(--ink-muted); font-size: 11px; font-weight: 600; }
+.wl-task-tags { margin: 7px 0 0; color: var(--ink-muted); font-size: 11px; }
+#wlTaskFeedback:not(:empty) { display: block; margin-top: 6px; color: var(--brand-teal); font-size: 11px; }
+
+.wl-task-panel .w-command {
+  min-height: 28px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  font: 12px var(--font-body);
+  cursor: pointer;
+}
+.wl-task-panel button:focus-visible, .w-team-picker button:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px rgba(23, 103, 102, .36);
+}
+#wlTaskRename:focus-visible, #wlTaskOwnerButton:focus-visible { box-shadow: none; }
+#wlTaskRename:focus-visible { background: var(--surface-selected); }
+#wlTaskRename:focus-visible svg { background: var(--brand-teal); color: var(--canvas); }
+.wl-task-panel .w-command:not([hidden]):hover { background: var(--surface-selected); color: var(--brand-teal); }
+#wlTaskOwnerButton:enabled { position: relative; cursor: pointer; }
+#wlTaskOwner { width: fit-content; padding-bottom: 2px; background: linear-gradient(var(--brand-green), var(--brand-green)) center bottom / 0 2px no-repeat; transition: background-size .14s ease; }
+#wlTaskOwnerButton:is(:hover, :focus-visible, [aria-expanded="true"]) #wlTaskOwner { background-size: 100% 2px; }
+.w-team-picker {
+  position: fixed;
+  inset: auto;
+  width: 220px;
+  max-width: calc(100% - 12px);
+  margin: 0;
+  padding: 5px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(15, 35, 94, .13);
+  font: 12px var(--font-body);
+}
+.w-team-picker button { border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.w-team-picker button:hover { background: var(--surface-selected); color: var(--brand-teal); }
+.w-team-picker { max-height: 260px; overflow: auto; }
+.w-team-picker button, .w-team-picker a { display: block; width: 100%; padding: 7px 9px; text-align: left; }
+.w-team-picker button[aria-pressed="true"] { background: var(--surface-selected); color: var(--brand-teal); font-weight: 600; }
+.w-team-picker a { border-top: 1px solid var(--divider); color: var(--brand-teal); text-decoration: none; }
+
+@supports (backdrop-filter: blur(12px)) {
+  .wl-task-panel {
+    background: rgba(245, 245, 247, .91);
+    backdrop-filter: saturate(145%) blur(18px);
+  }
+
+  .w-team-picker {
+    background: rgba(255, 255, 255, .93);
+    backdrop-filter: saturate(145%) blur(14px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wl-task-panel[open] { animation: gantt-detail-in .2s cubic-bezier(.22, 1, .36, 1) both; }
+  .w-team-picker:popover-open { animation: gantt-team-in .16s cubic-bezier(.22, 1, .36, 1) both; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #wlTaskOwner { transition: none; }
+}
+
+@keyframes gantt-detail-in {
+  from { opacity: 0; transform: translateX(9px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes gantt-team-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
