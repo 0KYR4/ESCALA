@@ -5,17 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Painel de Gerenciamento · Escala Engenharia</title>
   <link rel="icon" type="image/png" href="assets/escala-icon.png" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261211-34" />
+  <script src="core/fonte.js?v=20261211-2"></script>
+  <script src="core/motion.js?v=20261211-6"></script>
 </head>
 <body class="admin-page">
 
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="#/" aria-label="Início do painel">
-        <img src="assets/escala-logo.png" alt="Escala Engenharia" class="brand-logo" />
-        <span class="brand-divider" aria-hidden="true"></span>
-        <span class="brand-tag">Painel</span>
-      </a>
+      <div class="admin-brand">
+        <a class="brand" href="#/" aria-label="Início do painel">
+          <img src="assets/escala-logo.png" alt="Escala Engenharia" class="brand-logo" />
+          <span class="brand-divider" aria-hidden="true"></span>
+          <span class="admin-brand-label" id="adminBrandLabel" aria-hidden="true">
+            <span class="brand-tag admin-brand-default">Painel</span>
+            <span class="brand-tag admin-brand-page" id="adminBrandPage"></span>
+          </span>
+        </a>
+      </div>
       <nav class="admin-topnav" aria-label="Atalhos">
         <a href="#/clientes" id="navClients">Clientes</a>
         <a href="#/config" id="navConfig">Configurações</a>
@@ -95,11 +102,12 @@
   <div class="toast-pill" id="toastPill" hidden></div>
 
   <script src="core/dados-publicados.js?v=20261211"></script>
-  <script src="core/store.js?v=20261211"></script>
+  <script src="core/store.js?v=20261211-2"></script>
+  <script src="core/aniversario.js?v=20261211-2"></script>
   <script src="core/dialogs.js"></script>
   <script src="modules/clients/clients.js"></script>
-  <script src="modules/briefings/briefings.js"></script>
-  <script src="modules/config/config.js"></script>
-  <script src="admin.js?v=20261211-2"></script>
+  <script src="modules/briefings/briefings.js?v=20261211-13"></script>
+  <script src="modules/config/config.js?v=20261211-4"></script>
+  <script src="admin.js?v=20261211-54"></script>
 </body>
 </html>

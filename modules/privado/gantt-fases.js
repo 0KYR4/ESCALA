@@ -1,6 +1,6 @@
-import './equipe-dados.js?v=20261210-2';
+import './equipe-dados.js?v=20261211-1';
 
-export const phaseName = name => name.replace(/\s*[-–—]\s*(?:\d+\s+dias?|sem cronograma)\s*$/iu, '').trim();
+export const phaseName = name => window.EscalaGanttVinculos.taskName(name).replace(/\s*[-–—]\s*sem cronograma\s*$/iu, '').trim();
 export const phaseKey = name => window.EscalaEquipe.identity(phaseName(name)).replace(/[^a-z0-9]/g, '');
 
 export function projectStages(tree) {
@@ -16,7 +16,7 @@ export function projectStages(tree) {
     const name = phaseName(task.name);
     const key = phaseKey(name);
     const aliases = name.split(/\s+[-/]\s+/u).map(phaseKey);
-    return { name, key, order, aliases };
+    return { uid: task.uid, name, key, order, aliases };
   });
 }
 
@@ -24,3 +24,6 @@ export function stageFor(stages, name) {
   const key = phaseKey(name);
   return stages.find(stage => stage.key === key || stage.aliases.includes(key));
 }
+
+// O painel de tarefas do Gantt é montado no mesmo documento do painel.
+window.EscalaGanttFases = { projectStages, stageFor, phaseKey };

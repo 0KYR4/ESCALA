@@ -6,6 +6,9 @@
   const MODULES = global.EscalaModules || [];
 
   const adminMount = document.getElementById("adminMount");
+  const siteHeader = document.querySelector(".site-header");
+  const brandLabel = document.getElementById("adminBrandLabel");
+  const brandPage = document.getElementById("adminBrandPage");
   const newProjectModal = document.getElementById("newProjectModal");
   const btnCloseNewProj = document.getElementById("btnCloseNewProj");
   const btnSaveNewProj = document.getElementById("btnSaveNewProj");
@@ -23,14 +26,17 @@
 
   let scheduleLoading = true;
   const scheduleModules = { equipe: "Equipe", gantt: "Cronograma" };
+  const ganttDescription = "Planejamento de prazos e carga da equipe.";
 
   function loadScheduleModules() {
     const tag = document.createElement("script");
     tag.type = "module";
-    tag.src = "modules/privado/index.js?v=20261211-2";
+    tag.src = "modules/privado/index.js?v=20261211-44";
     tag.onload = tag.onerror = function () {
+      const waitingForSchedule = Object.hasOwn(scheduleModules, parseRoute().module);
       scheduleLoading = false;
       render();
+      if (waitingForSchedule && parseRoute().module !== "gantt") global.EscalaMotion.enter(adminMount);
     };
     document.body.appendChild(tag);
   }
@@ -129,6 +135,9 @@
   }
 
   function renderHome() {
+    const B = global.EscalaAniversario;
+    const myName = B ? B.firstName(B.mePerson()?.name) : "";
+    const birthdayNote = B ? B.homeNote() : "";
     const mods = getVisibleModules();
     const cards = mods
       .map(function (m) {
@@ -179,9 +188,11 @@
 
     return (
       '<section class="home-head">' +
-      '<span class="eyebrow">' + S.esc(todayLabel()) + "</span>" +
-      '<h1 class="admin-title">' + greeting() + ".</h1>" +
-      '<p class="admin-sub">Escolha um módulo para começar.</p>' +
+      '<span class="eyebrow page-date">' + S.esc(todayLabel()) + "</span>" +
+      '<h1 class="admin-title">' + greeting() + (myName ? ", " + S.esc(myName) : "") + ".</h1>" +
+      (birthdayNote
+        ? '<p class="admin-sub home-bday-note"><span aria-hidden="true">🎂</span> ' + S.esc(birthdayNote) + "</p>"
+        : '<p class="admin-sub">Escolha um módulo para começar.</p>') +
       "</section>" +
       '<section class="module-grid">' + cards + placeholder + "</section>" +
       '<section class="home-activity">' +
@@ -191,37 +202,92 @@
     );
   }
 
+  // Esqueleto do Gantt: aparece enquanto o modulo e o Gantt carregam e se dissolve
+  // no Gantt de verdade quando ele avisa que esta pronto (classe is-ready no iframe).
+  function ganttSkeleton() {
+    const tabs = [70, 84, 80].map(function (w) { return '<i style="width:' + w + 'px"></i>'; }).join("");
+    const views = [118, 132].map(function (w) { return '<i style="width:' + w + 'px"></i>'; }).join("");
+    const tools = [64, 76, 96, 120].map(function (w) { return '<i style="width:' + w + 'px"></i>'; }).join("");
+    const names = [62, 48, 70, 55, 44, 66, 58, 40, 72, 50, 63, 46, 68, 52, 57, 45];
+    const rows = names.map(function (n, i) {
+      const start = (i * 37) % 55;
+      const width = 12 + ((i * 23) % 30);
+      return '<div class="gs-row' + (i % 6 === 0 ? ' gs-group' : '') + '"><i class="gs-name" style="width:' + n + '%"></i>' +
+        '<span class="gs-track"><i class="gs-task" style="margin-left:' + start + '%;width:' + width + '%"></i></span></div>';
+    }).join("");
+    return '<div class="gantt-skeleton" aria-hidden="true">' +
+      '<div class="gs-bar">' + tabs + '<span class="gs-spacer"></span>' + views + '</div>' +
+      '<div class="gs-bar"><i class="gs-search"></i>' + tools + '</div>' +
+      '<div class="gs-head"></div>' + rows + '</div>';
+  }
+
   function renderModule(mod, sectionId) {
     const sections = mod.sections || [];
     const section = sections.find(function (s) { return s.id === sectionId; }) || sections[0];
-    const tabs =
-      sections.length > 1
-        ? '<nav class="segmented module-tabs" aria-label="Seções de ' + S.esc(mod.title) + '">' +
-          sections
-            .map(function (s) {
-              return (
-                '<a href="#/' + S.esc(mod.id) + "/" + S.esc(s.id) + '" class="' + (s === section ? "active" : "") + '">' +
-                S.esc(s.label) +
-                "</a>"
-              );
-            })
-            .join("") +
-          "</nav>"
-        : "";
+    const links = sections.length > 1 ? sections.map(function (s) {
+      const active = s === section ? ' class="active" aria-current="page"' : "";
+      return '<a href="#/' + S.esc(mod.id) + "/" + S.esc(s.id) + '"' + active + '>' + (s.icon || "") + S.esc(s.label) + "</a>";
+    }).join("") : "";
+    const scheduleNav = mod.id === "gantt" ?
+      '<div class="w-view-bar" data-schedule-nav><nav class="w-views w-schedule-views" aria-label="Seções de Cronograma">' +
+      links + "</nav></div>" : "";
+    const skeleton = mod.id === "gantt" && section && section.id === "gantt" ? ganttSkeleton() : "";
+    const content = '<div class="module-body">' + scheduleNav + skeleton + (section ? section.render(ctx) : "") + "</div>";
+    const title = '<h1 class="admin-title">' + S.esc(mod.title) + "</h1>";
+    if (mod.id === "gantt") return {
+      section: section,
+      html: '<header class="module-head schedule-page-head">' + title +
+        '<p class="admin-sub">' + S.esc(mod.description || ganttDescription) + "</p></header>" + content
+    };
+    const tabs = links ? '<nav class="segmented module-tabs" aria-label="Seções de ' + S.esc(mod.title) + '">' +
+      links + "</nav>" : "";
 
     return {
       section: section,
       html:
-        '<nav class="crumbs" aria-label="Caminho"><a href="#/">Painel</a><span aria-hidden="true">›</span><span>' + S.esc(mod.title) + "</span></nav>" +
         '<div class="module-head">' +
         "<div>" +
-        '<h1 class="admin-title">' + S.esc(mod.title) + "</h1>" +
+        title +
         '<p class="admin-sub">' + S.esc(mod.description || "") + "</p>" +
         "</div>" +
         tabs +
         "</div>" +
-        '<div class="module-body">' + (section ? section.render(ctx) : "") + "</div>"
+        content
     };
+  }
+
+  let pageHeading = null;
+  let headingObserver;
+  let headerHeight = 0;
+
+  function updateCompactTitle(bottom) {
+    brandLabel.classList.toggle("is-page-title", bottom <= headerHeight);
+  }
+
+  function measureHeader() {
+    const height = siteHeader.offsetHeight;
+    if (headingObserver && height === headerHeight) return;
+    headerHeight = height;
+    headingObserver?.disconnect();
+    headingObserver = new IntersectionObserver(function (entries, observer) {
+      if (observer !== headingObserver) return;
+      const entry = entries.findLast(item => item.target === pageHeading);
+      if (entry) updateCompactTitle(entry.boundingClientRect.bottom);
+    }, { rootMargin: "-" + height + "px 0px 0px" });
+    if (pageHeading) {
+      updateCompactTitle(pageHeading.getBoundingClientRect().bottom);
+      headingObserver.observe(pageHeading);
+    }
+  }
+
+  function observePageHeading() {
+    const next = parseRoute().module ? adminMount.querySelector("h1.admin-title") : null;
+    if (next === pageHeading) return;
+    if (pageHeading) headingObserver.unobserve(pageHeading);
+    pageHeading = next;
+    brandPage.textContent = next?.textContent.trim() || "";
+    updateCompactTitle(next ? next.getBoundingClientRect().bottom : Infinity);
+    if (next) headingObserver.observe(next);
   }
 
   function renderModuleUnavailable(title) {
@@ -233,8 +299,12 @@
     adminMount.querySelector("#retryModule").onclick = function () { global.location.reload(); };
   }
 
-  function render() {
+  function renderRoute() {
     const route = parseRoute();
+    const scheduleActive = route.module === "gantt";
+    const mod = findModule(route.module);
+    const focused = document.activeElement?.shadowRoot?.activeElement || document.activeElement;
+    const restoreScheduleFocus = scheduleActive && focused?.closest(".w-schedule-views");
     const navClients = document.getElementById("navClients");
     if (navClients) navClients.classList.toggle("active", route.module === "clientes");
     const navConfig = document.getElementById("navConfig");
@@ -246,10 +316,16 @@
       return;
     }
 
-    const mod = findModule(route.module);
     if (!mod) {
       if (Object.hasOwn(scheduleModules, route.module)) {
-        if (scheduleLoading) adminMount.innerHTML = '<p class="admin-sub" role="status">Carregando módulo…</p>';
+        if (scheduleLoading && route.module === "gantt" && route.section !== "pessoal") {
+          // Mesmo cabecalho e esqueleto que a pagina pronta: a troca para o Gantt real fica imperceptivel.
+          adminMount.innerHTML = '<header class="module-head schedule-page-head"><h1 class="admin-title">' +
+            S.esc(scheduleModules.gantt) + '</h1><p class="admin-sub">' + S.esc(ganttDescription) + '</p></header>' +
+            '<div class="module-body" role="status" aria-label="Carregando cronograma">' +
+            ganttSkeleton() + '</div>';
+          document.title = scheduleModules.gantt + " · Painel Escala";
+        } else if (scheduleLoading) adminMount.innerHTML = '<p class="admin-sub" role="status">Carregando módulo…</p>';
         else renderModuleUnavailable(scheduleModules[route.module]);
         return;
       }
@@ -266,13 +342,69 @@
       return;
     }
     adminMount.innerHTML = out.html;
+    if (restoreScheduleFocus) adminMount.querySelector('.w-schedule-views [aria-current="page"]')?.focus({ preventScroll: true });
     document.title = (out.title || mod.title) + " · Painel Escala";
     if (out.section && typeof out.section.bind === "function") out.section.bind(adminMount, ctx);
   }
 
+  // A data do dia fica acima do titulo em todas as paginas do painel, sem mudar a altura do titulo.
+  function addPageDate() {
+    const h1 = adminMount.querySelector("h1.admin-title");
+    if (!h1) return;
+    const box = h1.closest("header, .home-head");
+    if ((box || h1.parentElement).querySelector(".page-date")) return;
+    const date = document.createElement("span");
+    date.className = "eyebrow page-date";
+    date.textContent = todayLabel();
+    if (box) box.prepend(date);
+    else h1.before(date);
+  }
+
+  function render() {
+    renderRoute();
+    addPageDate();
+    observePageHeading();
+  }
+
+  // Troca de pagina: o titulo da pagina nova aparece letra por letra.
+  const reducedMotion = { get matches() { return global.EscalaMotion ? global.EscalaMotion.reduced() : false; } };
+  let currentModule = parseRoute().module;
+
+  // Uma mascara corre da esquerda para a direita revelando as letras: o titulo continua
+  // sendo texto normal (sem quebrar em letras), entao a animacao fica leve e sem saltos.
+  function revealText(el, delay) {
+    el.animate([
+      { maskPosition: "100% 0", webkitMaskPosition: "100% 0" },
+      { maskPosition: "0% 0", webkitMaskPosition: "0% 0" }
+    ], { duration: 420, delay: delay, easing: "cubic-bezier(0.3, 0, 0.25, 1)", fill: "backwards" });
+    el.classList.add("title-reveal");
+    global.setTimeout(function () { el.classList.remove("title-reveal"); }, delay + 460);
+  }
+
+  // Revela o titulo e, logo em seguida, o texto de apoio abaixo dele (quando houver).
+  function revealTitle(h1) {
+    if (!h1 || reducedMotion.matches || typeof h1.animate !== "function") return;
+    revealText(h1, 0);
+    const sub = h1.parentElement.querySelector(":scope > h1.admin-title ~ .admin-sub");
+    if (sub) revealText(sub, 90);
+  }
+
   global.addEventListener("hashchange", function () {
+    const route = parseRoute();
+    const previous = currentModule;
+    currentModule = route.module;
+    const tabsBefore = previous === route.module ? adminMount.querySelector(".module-tabs") : null;
+    const selection = global.EscalaMotion.segmentPosition(tabsBefore);
+    const restoreTabFocus = tabsBefore?.contains(document.activeElement);
+    global.scrollTo({ top: 0, behavior: "instant" });
     render();
-    global.scrollTo(0, 0);
+    if (tabsBefore) {
+      const tabs = adminMount.querySelector(".module-tabs");
+      global.EscalaMotion.slideSegment(tabs, selection);
+      if (restoreTabFocus) tabs?.querySelector(".active")?.focus({ preventScroll: true });
+    }
+    global.EscalaMotion.enter(adminMount, { distance: 0 });
+    if (previous !== route.module) revealTitle(adminMount.querySelector("h1.admin-title"));
   });
 
   global.addEventListener("keydown", function (e) {
@@ -343,7 +475,11 @@
     });
   }
 
+  measureHeader();
+  new ResizeObserver(measureHeader).observe(siteHeader);
   global.EscalaPanel = { render: render };
   loadScheduleModules();
   render();
+  // Dia de aniversario: abertura especial uma vez por dia neste navegador.
+  setTimeout(function () { global.EscalaAniversario?.celebrate(); }, 500);
 })(window);

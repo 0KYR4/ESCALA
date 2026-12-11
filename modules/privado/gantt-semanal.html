@@ -4,27 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Gantt semanal · Escala Engenharia</title>
-<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../styles.css?v=20261211-30">
 <link rel="stylesheet" href="gantt-utilitarios.css">
-<link rel="stylesheet" href="gantt-semanal.css?v=20261211-2">
-<link rel="stylesheet" href="gantt-detalhes.css">
+<link rel="stylesheet" href="gantt-semanal.css?v=20261211-27">
+<link rel="stylesheet" href="gantt-detalhes.css?v=20261211-29">
+<script src="../../core/fonte.js?v=20261211-2"></script>
+<script src="../../core/motion.js?v=20261211-5" defer></script>
 <script src="../../core/dialogs.js" defer></script>
-<script src="equipe-dados.js?v=20261210-2" defer></script>
+<script src="equipe-dados.js?v=20261211-1" defer></script>
 <script src="gantt-dados.js" defer></script>
-<script src="gantt-vinculos.js?v=20261211" defer></script>
-<script src="gantt-semanal.js?v=20261211" defer></script>
+<script src="gantt-vinculos.js?v=20261211-14" defer></script>
+<script src="gantt-semanal.js?v=20261211-39" defer></script>
 
 </head>
 <body class="gantt-week antialiased">
 <div class="w-shell text-xs">
  <div class="w-sticky-controls">
   <div class="w-toolbar">
+    <div class="w-view-bar">
     <nav class="w-views" aria-label="Visualizações do cronograma">
       <button type="button" id="wBtnTree" onclick="setScope('tree')" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5M4 12h10M4 19h15M14 5h6M18 12h2"/></svg>Árvore</button>
       <button type="button" id="wBtnPerson" onclick="setScope('person')" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-6-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm5-4a4 4 0 0 1 0 8"/></svg>Por pessoa</button>
       <button type="button" id="wBtnWorkload" onclick="setScope('workload')" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19V9m7 10V5m7 14v-7"/></svg>Workload</button>
-      <button type="button" id="wBtnTemplate" onclick="showGanttTemplate()" hidden>Template</button>
     </nav>
+    </div>
     <div class="w-command-bar" role="group" aria-label="Controles do cronograma">
       <label class="w-search">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 15.5 21 21m-3-10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"/></svg>
@@ -36,26 +39,25 @@
         <button type="button" id="wBtnWlMetric" onclick="toggleWlMetric()" class="w-command" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19V9m7 10V5m7 14v-7"/></svg><span>Horas estimadas</span></button>
         <button type="button" class="w-command" id="wOptionsBtn" popovertarget="wOptions"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4"/></svg><span>Visualização</span><span class="w-command-arrow" aria-hidden="true"></span></button>
       </div>
+      <div class="w-command-group w-branch-actions" role="group" aria-label="Níveis do cronograma">
+        <button type="button" class="w-command w-icon-command" onclick="expandAll(true)">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 11 6-6 6 6m-12 7 6-6 6 6"/></svg><span>Recolher tudo</span>
+        </button>
+        <button type="button" class="w-command w-icon-command" data-tree-level onclick="expandTreeLevel(true)">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg><span>Recolher um nível</span>
+        </button>
+        <button type="button" class="w-command w-icon-command" data-tree-level onclick="expandTreeLevel(false)">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg><span>Expandir um nível</span>
+        </button>
+        <button type="button" class="w-command w-icon-command" onclick="expandAll(false)">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 6 6 6-6m-12 7 6 6 6-6"/></svg><span>Expandir tudo</span>
+        </button>
+      </div>
       <div class="w-command-group w-quick-actions">
         <button type="button" class="w-command w-icon-command" title="Data de referência" onclick="scrollToReference()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v15H4zM8 3v6m8-6v6M4 11h16m-8 4v2"/></svg><span>Data de referência</span></button>
         <button type="button" class="w-command w-icon-command" title="Desfazer" id="wUndo" onclick="undo()" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-5 5 5 5m-5-5h10a5 5 0 0 1 0 10"/></svg><span>Desfazer</span></button>
       </div>
     </div>
-  </div>
-  <div class="w-legend flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--w-row-border)] text-[11px]" style="color:var(--w-muted)">
-    <div class="flex flex-wrap items-center gap-3">
-      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--brand-green)"></span>Concluído</span>
-      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--brand-teal)"></span>No prazo</span>
-      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--impact-ink)"></span>Prazo vencido</span>
-      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-[#f97316]"></span><span id="wReferenceLabel"></span></span>
-      <span class="w-tree-key opacity-40">|</span>
-      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#3b82f6]"></span>Projeto</span>
-      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#7c3aed]"></span>Etapa</span>
-      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#0284c7]"></span>Sub</span>
-      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#d97706]"></span>Sub-sub</span>
-      <span class="w-workload-key"><span class="w-2.5 h-2.5 rounded-sm" style="background:#d9ccec"></span>Ausência</span>
-    </div>
-    <span id="wStats" role="status"></span>
   </div>
   <div id="wLinkBanner" class="hidden items-center justify-between px-3 py-1.5 bg-[#3b82f6]/10 border-b border-[#3b82f6]/35 text-xs">
     <span id="wLinkText"></span>
@@ -94,7 +96,13 @@
 <dialog id="wlTaskPanel" class="wl-task-panel" aria-labelledby="wlTaskName">
   <div class="wl-task-panel-head">
     <span class="wl-task-status" id="wlTaskStatus"></span>
-    <button type="button" class="w-command" id="wlTaskClose" aria-label="Fechar detalhes da tarefa" autofocus>×</button>
+    <div class="wl-task-panel-actions">
+      <button type="button" class="w-command" id="wlTaskLocate">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        Localizar
+      </button>
+      <button type="button" class="w-command" id="wlTaskClose" aria-label="Fechar detalhes da tarefa" autofocus>×</button>
+    </div>
   </div>
   <div class="wl-task-path" id="wlTaskPath"></div>
   <h2 id="wlTaskTitle">
@@ -107,23 +115,28 @@
     <input class="input" name="title" aria-label="Nome da tarefa" required>
     <button class="w-command" type="button" id="wlTaskRenameCancel" aria-label="Cancelar edição do nome">×</button>
   </form>
+  <a class="wl-task-project-link" id="wlTaskProjectLink" target="_parent" hidden>
+    <span class="key-pill"></span>
+    <span class="wl-task-project-name"></span>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+  </a>
   <div class="wl-task-overview">
     <div class="wl-task-overview-card">
       <span id="wlTaskAvatar" class="wl-task-icon" aria-hidden="true"></span>
-      <button type="button" id="wlTaskOwnerButton" aria-label="Escolher responsável" aria-haspopup="dialog"><small>Responsável</small><strong id="wlTaskOwner"></strong></button>
+      <button type="button" id="wlTaskOwnerButton" aria-label="Escolher responsável" aria-describedby="wlTaskOwner" aria-haspopup="dialog"><small class="wl-task-card-label">Responsável</small><strong id="wlTaskOwner"></strong></button>
     </div>
-    <div class="wl-task-overview-card wl-task-dates-card">
+    <div class="wl-task-overview-card">
       <svg class="wl-task-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14v14H5zM8 4v4m8-4v4M5 10h14"/></svg>
-      <div id="wlTaskDatesSummary"><small>Datas</small><strong></strong><p hidden></p></div>
-      <button class="w-command" type="button" id="wlTaskEditDates" aria-label="Editar datas" aria-controls="wlTaskDates" aria-expanded="false">Editar</button>
+      <div id="wlTaskDatesSummary">
+        <div class="wl-task-card-label">
+          <small>Datas</small>
+          <button class="w-command" type="button" id="wlTaskEditDates" aria-label="Editar datas" aria-controls="wlTaskDates" aria-expanded="false">Editar</button>
+          <p class="wl-task-date-hint" hidden></p>
+        </div>
+        <strong></strong>
+      </div>
     </div>
   </div>
-  <section class="wl-task-section wl-task-project">
-    <label for="wlTaskProject">Empreendimento</label>
-    <select class="select" id="wlTaskProject"></select>
-    <p id="wlTaskProjectHint" class="wl-task-path" hidden></p>
-    <a class="btn-secondary-sm" id="wlTaskProjectLink" target="_parent" hidden>Abrir empreendimento →</a>
-  </section>
   <div class="wl-task-progress" id="wlTaskProgress" hidden>
     <progress max="100" aria-label="Progresso da tarefa"></progress>
     <span></span>
@@ -139,19 +152,20 @@
     </form>
   <section class="wl-task-section" id="wlTaskSubtasks">
     <div class="wl-task-section-head">
-      <h3>Subtarefas <span id="wlTaskCount"></span></h3>
+      <h3><span id="wlTaskSubtasksTitle">Subtarefas</span> <span id="wlTaskCount"></span></h3>
       <button class="w-command" type="button" id="wlTaskShowAdd" aria-expanded="false" aria-controls="wlTaskAdd">+ Adicionar</button>
     </div>
     <ul id="wlTaskChecklist"></ul>
     <form id="wlTaskAdd" class="wl-task-form" hidden>
       <input class="input" name="title" placeholder="Nova subtarefa" aria-label="Nova subtarefa" required>
+      <span id="wlTaskAddFeedback" role="status"></span>
     </form>
   </section>
   <section class="wl-task-section">
     <h3>Detalhes</h3>
     <form id="wlTaskNote" class="wl-task-note">
       <label for="wlTaskNoteText">Notas da tarefa</label>
-      <textarea class="input" id="wlTaskNoteText" name="note" rows="3" placeholder="Adicionar uma nota…"></textarea>
+      <textarea class="textarea" id="wlTaskNoteText" name="note" rows="3" placeholder="Adicionar uma nota…"></textarea>
       <span id="wlTaskFeedback" role="status"></span>
     </form>
     <p class="wl-task-tags" id="wlTaskTags" hidden></p>
@@ -195,9 +209,23 @@
 </div>
 <div id="wColsMenu" class="w-toolbar-popover" popover></div>
 <div id="wOptions" class="w-toolbar-popover w-option-list" popover>
-  <button type="button" onclick="expandAll(false)" popovertarget="wOptions" popovertargetaction="hide">Expandir tudo</button>
-  <button type="button" onclick="expandAll(true)" popovertarget="wOptions" popovertargetaction="hide">Recolher tudo</button>
+  <button type="button" id="wBtnTemplate" onclick="showGanttTemplate()" popovertarget="wOptions" popovertargetaction="hide" hidden>Template</button>
   <button type="button" onclick="resetEdits()" popovertarget="wOptions" popovertargetaction="hide">Restaurar dados da semana</button>
+  <section class="w-legend" id="wLegend" aria-labelledby="wLegendTitle">
+    <strong id="wLegendTitle">Legenda</strong>
+    <div class="w-legend-keys">
+      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--brand-green)"></span>Concluído</span>
+      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--brand-teal)"></span>No prazo</span>
+      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--impact-ink)"></span>Prazo vencido</span>
+      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-[#f97316]"></span><span id="wReferenceLabel"></span></span>
+      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#3b82f6]"></span>Projeto</span>
+      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#7c3aed]"></span>Etapa</span>
+      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#0284c7]"></span>Sub</span>
+      <span class="w-tree-key inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#d97706]"></span>Sub-sub</span>
+      <span class="w-workload-key"><span class="w-2.5 h-2.5 rounded-sm" style="background:#d9ccec"></span>Ausência</span>
+    </div>
+    <p id="wStats" role="status"></p>
+  </section>
 </div>
 
 

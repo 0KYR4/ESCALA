@@ -267,7 +267,10 @@
     const c = comum || {};
     const p = areaComumPerfil(obra);
     const v = function (x) { return String(x || "").trim() || "—"; };
-    const rows = [["Medição Bus-Way / Gás", "Bus-Way: " + v(c.medicaoBusway) + " · Gás/Água: " + v(c.medicaoGas)]];
+    const rows = [];
+    const nome = String(c.nome || "").trim();
+    if (nome) rows.push(["Nome da área comum", nome]);
+    rows.push(["Medição Bus-Way / Gás", "Bus-Way: " + v(c.medicaoBusway) + " · Gás/Água: " + v(c.medicaoGas)]);
     rows.push(p.dafee
       ? ["Gerador / DAFEE", "Gerador: " + v(c.gerador) + " · DAFEE: " + v(c.dafee)]
       : ["Gerador", v(c.gerador)]);
@@ -694,11 +697,17 @@
       for (const item of saved) byId.set(item.id, item);
       return [...byId.values()];
     };
+    // Pessoas: junta campo a campo, para um dado publicado (ex.: aniversario) chegar a quem ja tinha a pessoa salva.
+    const mergePeople = (saved, published) => {
+      const byId = new Map(published.map(item => [item.id, item]));
+      for (const item of saved) byId.set(item.id, { ...byId.get(item.id), ...item });
+      return [...byId.values()];
+    };
     writeRecords([
       [KEYS.clients, [...clients.values()]],
       [KEYS.projects, [...projects.values()]],
       [KEYS.submissions, [...submissions.values()]],
-      [peopleKey, mergeList(loadList(peopleKey, []), data.team)],
+      [peopleKey, mergePeople(loadList(peopleKey, []), data.team)],
       [activitiesKey, mergeList(loadList(activitiesKey, []), data.activities)],
       [marker, data.version]
     ]);

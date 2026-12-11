@@ -1,4 +1,4 @@
-import { phaseKey, phaseName, projectStages, stageFor } from './gantt-fases.js?v=20261210-2';
+import { phaseKey, phaseName, projectStages, stageFor } from './gantt-fases.js?v=20261211-15';
 
 const store = window.EscalaStore;
 const team = window.EscalaEquipe;
@@ -15,9 +15,15 @@ function render(assigned, people) {
     '<ul class="admin-list equipe-list" aria-label="Pessoas cadastradas">' +
     people.map(person => {
       const url = '#/equipe/' + encodeURIComponent(person.id);
+      const B = window.EscalaAniversario;
+      const isToday = B && person.aniversario && B.birthdaysToday().some(p => p.name === person.name);
       return '<li><div><a class="equipe-task-link" href="' + url + '">' + esc(person.name) + '</a>' +
+        (isToday ? ' <span class="equipe-bday-today">Aniversário hoje 🎂</span>' : '') +
         '<div class="admin-row-meta">' + taskCount(assigned.get(person.id)?.length || 0) + '</div></div>' +
-        '<a class="btn-secondary-sm" href="' + url + '">Abrir painel →</a></li>';
+        '<div class="equipe-row-actions"><label class="equipe-bday">Aniversário' +
+        '<input class="input" data-bday="' + esc(person.id) + '" value="' + esc(B ? B.formatBirthday(person.aniversario) : '') +
+        '" placeholder="dd/mm" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Aniversário de ' + esc(person.name) + ' (dia/mês)"></label>' +
+        '<a class="btn-secondary-sm" href="' + url + '">Abrir painel →</a></div></li>';
     }).join('') + '</ul>';
 }
 
@@ -30,15 +36,13 @@ function taskStatus(task, today) {
   return task.due && task.due < today ? 'late' : 'open';
 }
 
-function workPhase(path, projectId, stages, parents) {
-  const otherLink = path.findLastIndex(task => task.projectId && task.projectId !== projectId);
-  const branchIndex = path.findIndex((task, index) => index > otherLink && task.projectId === projectId);
-  const branch = path[branchIndex];
+function workPhase(path, branch, stages, parents) {
+  const branchIndex = path.indexOf(branch);
   const node = stageFor(stages, branch.name) ? branch : path[branchIndex + 1];
   if (node) {
     const stage = stageFor(stages, node.name);
     if (stage) return { ...stage, uid: node.uid };
-    if (parents.has(node.uid)) return { key: phaseKey(node.name), name: phaseName(node.name), order: stages.length, uid: node.uid };
+    if (node.ganttPhase || parents.has(node.uid)) return { key: phaseKey(node.name), name: phaseName(node.name), order: stages.length, uid: node.uid };
   }
   return { key: '', name: 'Sem fase definida', order: stages.length + 1 };
 }
@@ -50,10 +54,11 @@ function groupTasks(rows, data, stages) {
   const groups = new Map();
   for (const row of rows) {
     const path = [...links.ancestry(index, row.task), row.task];
-    const project = projects.get(path.findLast(task => task.projectId)?.projectId);
+    const link = links.projectLink(index, row.task);
+    const project = projects.get(link.id);
     const parent = path.at(-2);
     const parentGroup = path.at(-3);
-    const phase = project ? workPhase(path, project.id, stages, parents) : {
+    const phase = project ? workPhase(path, link.root, stages, parents) : {
       key: parent?.uid || '',
       name: [parentGroup && !parentGroup.sec ? parentGroup.name : '', parent?.name].filter(Boolean).join(' · ') || 'Sem fase definida',
       order: 0,
@@ -104,8 +109,8 @@ function renderWorkGroups(groups, filter) {
   return cards || '<p class="admin-sub" role="status">Nenhuma tarefa com este status.</p>';
 }
 
-function renderDashboard(heading, person, tasks, data, stages) {
-  const title = heading + '<header class="module-head equipe-head"><h1 class="admin-title">' +
+function renderDashboard(person, tasks, data, stages) {
+  const title = '<header class="module-head equipe-head"><h1 class="admin-title">' +
     esc(person.name) + '</h1><p class="admin-sub">Tarefas atribuídas</p></header>';
   if (!tasks.length) return { title: person.name, html: title + '<p class="admin-sub">Nenhuma tarefa atribuída.</p>' };
 
@@ -139,24 +144,45 @@ function renderDashboard(heading, person, tasks, data, stages) {
 }
 
 function renderPage(personId) {
-  const heading = '<nav class="crumbs" aria-label="Caminho"><a href="#/">Painel</a><span aria-hidden="true">›</span><a href="#/equipe">Equipe</a></nav>';
   const base = window.EscalaGanttBase;
   const data = links.load(base);
+  const inactive = links.inactiveTaskIds(data.tree);
   const people = team.include(data.tree.map(task => task.person));
-  const assigned = Map.groupBy(data.tree.filter(task => !task.sec),
+  const assigned = Map.groupBy(data.tree.filter(task => !task.sec && !inactive.has(task.uid)),
     task => team.memberId(task.personId || task.person));
   if (!personId || personId === 'pessoas') return {
     section: { bind },
-    html: heading + '<header class="module-head"><h1 class="admin-title">Equipe</h1></header>' + render(assigned, people)
+    html: '<header class="module-head"><h1 class="admin-title">Equipe</h1></header>' + render(assigned, people)
   };
   let id;
   try { id = team.memberId(decodeURIComponent(personId)); } catch { /* Rota inválida. */ }
   const person = people.find(member => member.id === id);
-  if (!person) return { html: heading + '<h1 class="admin-title">Colaborador não encontrado</h1>' };
-  return renderDashboard(heading, person, assigned.get(person.id) || [], data, projectStages(base.tree));
+  if (!person) return { html: '<h1 class="admin-title">Colaborador não encontrado</h1>' };
+  return renderDashboard(person, assigned.get(person.id) || [], data, projectStages(base.tree));
+}
+
+function bindBirthdays(mount, ctx) {
+  const B = window.EscalaAniversario;
+  mount.querySelectorAll('[data-bday]').forEach(input => {
+    input.addEventListener('change', () => {
+      const value = B.parseBirthday(input.value);
+      if (value === null) {
+        input.setAttribute('aria-invalid', 'true');
+        ctx.toast('Data inválida. Use dia/mês, como 15/03.');
+        return;
+      }
+      input.removeAttribute('aria-invalid');
+      try { team.update(input.dataset.bday, { aniversario: value }); }
+      catch { ctx.toast('Não foi possível guardar neste navegador.'); return; }
+      input.value = B.formatBirthday(value);
+      ctx.toast(value ? 'Aniversário salvo: ' + B.longBirthday(value) + '.' : 'Aniversário removido.');
+    });
+    input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); });
+  });
 }
 
 function bind(mount, ctx) {
+  bindBirthdays(mount, ctx);
   const form = mount.querySelector('#equipeForm');
   form.onsubmit = event => {
     event.preventDefault();

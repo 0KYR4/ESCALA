@@ -70,5 +70,18 @@
     return people.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }
 
-  global.EscalaEquipe = { list, include, identity, isPerson, memberId, canonicalName };
+  // Atualiza dados de uma pessoa (ex.: aniversario). Valor vazio apaga o campo.
+  function update(id, patch) {
+    const people = list();
+    const person = people.find(member => member.id === id);
+    if (!person) return false;
+    for (const [field, value] of Object.entries(patch)) {
+      if (value === '' || value == null) delete person[field];
+      else person[field] = value;
+    }
+    global.localStorage.setItem(key, JSON.stringify(people));
+    return true;
+  }
+
+  global.EscalaEquipe = { list, include, update, identity, isPerson, memberId, canonicalName };
 })(window);

@@ -231,11 +231,13 @@
     return (
       '<div class="admin-toolbar">' +
       '<input type="search" class="input admin-search" id="projSearch" placeholder="Buscar obra, chave ou cliente..." value="' + esc(searchQuery) + '" />' +
-      '<div class="segmented admin-filter">' +
+      '<div class="segmented admin-filter" role="group" aria-label="Filtrar por status">' +
       ["Todos", "Aguardando", "Recebido", "Aprovado"]
         .map(function (st) {
           const n = st === "Todos" ? projects.length : projects.filter(function (p) { return p.status === st; }).length;
-          return '<button type="button" class="' + (statusFilter === st ? "active" : "") + '" data-status-filter="' + st + '">' + st + ' <span class="filter-count">' + n + "</span></button>";
+          const selected = statusFilter === st;
+          return '<button type="button" class="' + (selected ? "active" : "") + '" aria-pressed="' + selected +
+            '" data-status-filter="' + st + '">' + st + ' <span class="filter-count">' + n + "</span></button>";
         })
         .join("") +
       "</div>" +
@@ -314,7 +316,7 @@
       );
     }
     const areaBlocks = anexos.length
-      ? areaBlock("Áreas comuns", commonChips) +
+      ? areaBlock(String(c.nome || "").trim() || "Áreas comuns", commonChips) +
         anexos
           .map(function (a, i) {
             return areaBlock(String(a.nome || "").trim() || "Anexo " + (i + 1), equipChips(a.equipments));
@@ -434,8 +436,15 @@
 
     mount.querySelectorAll("[data-status-filter]").forEach(function (btn) {
       btn.addEventListener("click", function () {
+        if (statusFilter === btn.dataset.statusFilter) return;
+        const motion = global.EscalaMotion;
+        const previous = motion.segmentPosition(btn.parentElement);
+        const restoreFocus = document.activeElement === btn;
         statusFilter = btn.dataset.statusFilter;
         ctx.render();
+        const current = mount.querySelector("[data-status-filter].active");
+        motion.slideSegment(current?.parentElement, previous);
+        if (restoreFocus) current?.focus({ preventScroll: true });
       });
     });
 
@@ -533,12 +542,11 @@
   }
 
   function renderProjectPage(encodedId) {
-    const heading = '<nav class="crumbs" aria-label="Caminho"><a href="#/">Painel</a><span aria-hidden="true">›</span><a href="#/clientes">Clientes</a><span aria-hidden="true">›</span><span>Empreendimento</span></nav>';
     const project = S.getProjects().find(function (item) { return encodeURIComponent(item.id) === encodedId; });
     if (!project) {
       return {
         title: "Empreendimento",
-        html: heading + '<h1 class="admin-title">Empreendimento não encontrado</h1><p class="admin-sub"><a href="#/briefing">Voltar para Obras</a></p>'
+        html: '<h1 class="admin-title">Empreendimento não encontrado</h1><p class="admin-sub"><a href="#/briefing">Voltar para Obras</a></p>'
       };
     }
 
@@ -571,7 +579,7 @@
     return {
       title: project.empreendimento,
       section: { bind: bindObras },
-      html: heading +
+      html:
         '<header class="module-head project-head"><div><span class="key-pill">' + esc(project.chave) + '</span>' +
         '<h1 class="admin-title">' + esc(project.empreendimento) + '</h1></div></header>' +
         '<div class="project-overview"><section class="project-panel"><h2 class="summary-title">Dados da obra</h2>' +

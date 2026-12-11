@@ -19,6 +19,9 @@
   function reconcileTaskOwners(data) {
     const team = global.EscalaEquipe;
     const normalize = task => {
+      for (const field of ['name', 'label', 'displayTitle']) {
+        if (typeof task[field] === 'string') task[field] = taskName(task[field]);
+      }
       const id = team.memberId(task.personId || task.person);
       const name = team.canonicalName(id);
       if (name) Object.assign(task, { personId: id, person: name });
@@ -40,6 +43,24 @@
       existing.items.push(...section.items.filter(task => !taskIds.has(task.uid)));
     }
     data.sections = [...sections.values()];
+  }
+
+  function taskName(name) {
+    return name.replace(/\s+[-–—]\s*\d+\s+dias?(?:\s+(?:úteis|corridos))?(?=\s+(?:[-–—])\s|\s*$)/giu, '').trim();
+  }
+
+  function inactiveTaskIds(tree) {
+    const pending = tree.filter(task => task.phaseInactive);
+    const inactive = new Set();
+    if (!pending.length) return inactive;
+    const children = Map.groupBy(tree, task => task.pid);
+    while (pending.length) {
+      const { uid } = pending.pop();
+      if (inactive.has(uid)) continue;
+      inactive.add(uid);
+      pending.push(...(children.get(uid) || []));
+    }
+    return inactive;
   }
 
   function applyImportedProjectLinks(base, data) {
@@ -64,8 +85,8 @@
 
   function projectLink(index, task) {
     const path = [...ancestry(index, task), task];
-    const source = path.findLast(node => node.projectId);
-    return { id: source?.projectId || '' };
+    const source = path.find(node => node.projectId);
+    return { id: source?.projectId || '', root: source };
   }
 
   function projectUrl(id) {
@@ -76,5 +97,5 @@
     return '?tarefa=' + encodeURIComponent(uid) + '#/gantt/gantt';
   }
 
-  global.EscalaGanttVinculos = { storageKey, load, ancestry, projectLink, projectUrl, taskUrl };
+  global.EscalaGanttVinculos = { storageKey, load, taskName, inactiveTaskIds, ancestry, projectLink, projectUrl, taskUrl };
 })(window);

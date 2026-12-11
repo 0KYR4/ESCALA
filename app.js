@@ -25,11 +25,11 @@
   }
 
   const STEPS = [
-    { id: "obra", short: "01 Obra", label: "Obra e Localização" },
-    { id: "voltagem", short: "02 Tensão", label: "Tensão e Diretrizes" },
-    { id: "unidades", short: "03 Unidades", label: "Unidades" },
-    { id: "comum", short: "04 Área Comum", label: "Área Comum e Sistemas" },
-    { id: "revisao", short: "05 Revisão", label: "Revisão e Envio" }
+    { id: "obra", short: "Obra", label: "Obra e Localização" },
+    { id: "voltagem", short: "Tensão", label: "Tensão e Diretrizes" },
+    { id: "unidades", short: "Unidades", label: "Unidades" },
+    { id: "comum", short: "Área Comum", label: "Área Comum e Sistemas" },
+    { id: "revisao", short: "Revisão", label: "Revisão e Envio" }
   ];
 
   const MODEL_LISTS = {
@@ -229,6 +229,7 @@
       },
       unidades: [createUnitType(1)],
       comum: {
+        nome: "",
         equipments: {},
         medicaoBusway: "Não",
         medicaoGas: "Não",
@@ -393,6 +394,8 @@
           ? "Anexe o arquivo KMZ ou KML."
           : id === "arqDropzone"
           ? "Anexe pelo menos um arquivo de arquitetura."
+          : id === "fAreaComumNome"
+          ? "Dê um nome à área comum."
           : /^anx\d+Nome$/.test(id)
           ? "Dê um nome ao anexo."
           : "Campo obrigatório.";
@@ -406,14 +409,20 @@
     });
   }
 
-  // Etapa 4: com anexos, cada um precisa de nome.
+  // Etapa 4: a área principal e cada anexo precisam de nome.
   let showStep4Errors = false;
+
+  function commonAreaName() {
+    return String(state.comum.nome || "").trim();
+  }
 
   function step4Missing() {
     const lista = Array.isArray(state.comum.anexosLista) ? state.comum.anexosLista : [];
-    return lista
+    const missing = lista
       .map(function (a, i) { return String(a.nome || "").trim() ? null : "anx" + i + "Nome"; })
       .filter(Boolean);
+    if (!commonAreaName()) missing.unshift("fAreaComumNome");
+    return missing;
   }
 
   function markStep4Errors() {
@@ -427,16 +436,17 @@
   }
 
   function requireStep4() {
-    if (!step4Missing().length) return true;
+    const [missing] = step4Missing();
+    if (!missing) return true;
     showStep4Errors = true;
     state.screen = "form";
     state.step = 3;
-    state.activeAreaIndex = Number(step4Missing()[0].replace(/\D/g, "")) + 1;
+    state.activeAreaIndex = missing === "fAreaComumNome" ? 0 : Number(missing.replace(/\D/g, "")) + 1;
     persist(true);
     render();
     const first = document.querySelector(".is-invalid");
     if (first) {
-      first.scrollIntoView({ behavior: "smooth", block: "center" });
+      first.scrollIntoView({ behavior: window.EscalaMotion.reduced() ? "instant" : "smooth", block: "center" });
       if (first.tagName === "INPUT" || first.tagName === "TEXTAREA") first.focus({ preventScroll: true });
     }
     return false;
@@ -712,16 +722,17 @@
     );
   }
 
-  function renderSegmented(options, selectedVal, dataKey, full) {
+  function renderSegmented(options, selectedVal, dataKey, full, label) {
     return (
       '<div class="segmented' +
       (full ? " full" : "") +
-      '">' +
+      '"' + (label ? ' role="group" aria-label="' + esc(label) + '"' : "") + ">" +
       options
         .map(function (opt) {
           return (
             '<button type="button" class="' +
             (selectedVal === opt ? "active" : "") +
+            '" aria-pressed="' + (selectedVal === opt) +
             '" data-seg="' +
             esc(dataKey) +
             '" data-value="' +
@@ -736,12 +747,23 @@
     );
   }
 
+  function selectedEquipment(catalog, equipment) {
+    return catalog.filter(function (item) { return equipment[item.id]?.enabled; });
+  }
+
+  function equipmentCount(catalog, equipment) {
+    return selectedEquipment(catalog, equipment).length + " selecionado(s) de " + catalog.length;
+  }
+
+  function renderEquipmentControls(catalog, equipment, scope, onlyActive) {
+    return '<div class="equip-toolbar"><span class="equip-count">' + equipmentCount(catalog, equipment) +
+      "</span>" + renderSegmented(["Todos", "Apenas marcados"], onlyActive ? "Apenas marcados" : "Todos",
+        "ui." + scope + "Filter", false, "Filtrar equipamentos") + "</div>" +
+      '<div class="equip-results">' + renderEquipList(catalog, equipment, scope, onlyActive) + "</div>";
+  }
+
   function renderEquipList(catalog, mapObj, scopePrefix, onlyActive) {
-    const visible = onlyActive
-      ? catalog.filter(function (item) {
-          return mapObj[item.id] && mapObj[item.id].enabled;
-        })
-      : catalog;
+    const visible = onlyActive ? selectedEquipment(catalog, mapObj) : catalog;
 
     if (!visible.length) {
       return (
@@ -757,6 +779,7 @@
         .map(function (item) {
           const cur = mapObj[item.id] || { enabled: false, qty: "1", model: item.models[0] || "-", obs: "" };
           const on = Boolean(cur.enabled);
+          const detailsId = "equip-details-" + scopePrefix + "-" + item.id;
           const modelField = item.models.length
             ? '<select class="select" aria-label="Modelo / Capacidade de ' + esc(item.name) + '" data-equip-field="model" data-scope="' +
               scopePrefix +
@@ -792,43 +815,42 @@
             "</div>" +
             (item.note ? '<span class="equip-note">' + esc(item.note) + "</span>" : "") +
             "</div>" +
-            '<label class="ios-switch" aria-label="' +
+            '<label class="ios-switch">' +
+            '<input type="checkbox" aria-label="' +
             esc(item.name) +
-            '">' +
-            '<input type="checkbox" ' +
+            '" aria-controls="' + detailsId + '" ' +
             (on ? "checked" : "") +
             ' data-equip-toggle="' +
             scopePrefix +
             '" data-id="' +
             item.id +
             '" />' +
-            '<span class="ios-slider"></span>' +
+            '<span class="ios-slider" aria-hidden="true"></span>' +
             "</label>" +
             "</div>" +
-            (on
-              ? '<div class="equip-details">' +
-                '<div class="field"><label>Quantidade</label><input type="number" min="1" class="input" value="' +
-                esc(cur.qty || "1") +
-                '" data-equip-field="qty" data-scope="' +
-                scopePrefix +
-                '" data-id="' +
-                item.id +
-                '" /></div>' +
-                '<div class="field"><label>Modelo / Capacidade</label>' +
-                modelField +
-                "</div>" +
-                '<div class="field"><label>Tensão</label><input type="text" class="input" value="' +
-                esc(item.voltage) +
-                '" readonly /></div>' +
-                '<div class="field field-obs"><label>Observações do cliente</label><input type="text" class="input" placeholder="Ex.: previsão apenas para suíte master, ou marca definida" value="' +
-                esc(cur.obs || "") +
-                '" data-equip-field="obs" data-scope="' +
-                scopePrefix +
-                '" data-id="' +
-                item.id +
-                '" /></div>' +
-                "</div>"
-              : "") +
+            '<div class="equip-disclosure" id="' + detailsId + '"' + (on ? "" : " inert") + '>' +
+            '<div class="equip-disclosure-body"><div class="equip-details">' +
+            '<div class="field"><label>Quantidade</label><input type="number" min="1" class="input" value="' +
+            esc(cur.qty || "1") +
+            '" data-equip-field="qty" data-scope="' +
+            scopePrefix +
+            '" data-id="' +
+            item.id +
+            '" /></div>' +
+            '<div class="field"><label>Modelo / Capacidade</label>' +
+            modelField +
+            "</div>" +
+            '<div class="field"><label>Tensão</label><input type="text" class="input" value="' +
+            esc(item.voltage) +
+            '" readonly /></div>' +
+            '<div class="field field-obs"><label>Observações do cliente</label><input type="text" class="input" placeholder="Ex.: previsão apenas para suíte master, ou marca definida" value="' +
+            esc(cur.obs || "") +
+            '" data-equip-field="obs" data-scope="' +
+            scopePrefix +
+            '" data-id="' +
+            item.id +
+            '" /></div>' +
+            "</div></div></div>" +
             "</div>"
           );
         })
@@ -1132,9 +1154,6 @@
     const texts = step3Texts(state.obra.tipoConstrucao);
     const catalog = unitCatalog(unit.kind);
     const isLoja = unit.kind === KIND_LOJA;
-    const activeCount = catalog.filter(function (item) {
-      return unit.equipments[item.id] && unit.equipments[item.id].enabled;
-    }).length;
 
     return (
       '<div class="step-header">' +
@@ -1195,15 +1214,7 @@
       '<h2 data-briefing-section tabindex="-1" class="section-heading">Equipamentos Previstos (' +
       esc(unit.name) +
       ")</h2>" +
-      '<div class="equip-toolbar">' +
-      '<span class="equip-count">' +
-      activeCount +
-      " selecionado(s) de " +
-      catalog.length +
-      "</span>" +
-      renderSegmented(["Todos", "Apenas marcados"], state.unitFilterOnlyActive ? "Apenas marcados" : "Todos", "ui.unitFilter", false) +
-      "</div>" +
-      renderEquipList(catalog, unit.equipments, "unit", state.unitFilterOnlyActive) +
+      renderEquipmentControls(catalog, unit.equipments, "unit", state.unitFilterOnlyActive) +
       "</section>" +
       '<section class="form-section">' +
       '<h2 data-briefing-section tabindex="-1" class="section-heading">Pontos de Sistemas (' +
@@ -1266,6 +1277,14 @@
     return String(a.nome || "").trim() || "Anexo " + (i + 1);
   }
 
+  function renderCommonAreaName(showHint = false) {
+    return '<div class="field common-area-name"><label for="fAreaComumNome">Nome da área comum</label>' +
+      '<input id="fAreaComumNome" class="input" type="text" placeholder="Ex.: Térreo e lazer" required' +
+      (showHint ? ' aria-describedby="commonAreaNameHint"' : "") + ' value="' + esc(commonAreaName()) + '" />' +
+      (showHint ? '<span class="field-hint" id="commonAreaNameHint">Escolha um nome que a equipe reconheça na ficha do empreendimento.</span>' : "") +
+      "</div>";
+  }
+
   function renderAnexoCampos(a, i) {
     const id = "anx" + i;
     const base = "comum.anexosLista." + i + ".";
@@ -1287,14 +1306,12 @@
     const alvo = areaAtiva();
     const lista = state.comum.anexosLista;
     const anexo = idx > 0 ? lista[idx - 1] : null;
-    const ativos = COMMON_EQUIPMENT_CATALOG.filter(function (item) {
-      return alvo.equipments[item.id] && alvo.equipments[item.id].enabled;
-    }).length;
 
     const tabs =
       '<div class="type-bar">' +
         '<div class="type-tabs">' +
-        '<button type="button" class="type-tab' + (idx === 0 ? " active" : "") + '" data-area-tab="0">Áreas comuns</button>' +
+        '<button type="button" class="type-tab' + (idx === 0 ? " active" : "") + '" data-area-tab="0" data-common-name>' +
+        esc(commonAreaName()) + "</button>" +
         lista
           .map(function (a, i) {
             return '<button type="button" class="type-tab' + (idx === i + 1 ? " active" : "") + '" data-area-tab="' + (i + 1) + '">' + esc(nomeAnexo(a, i)) + "</button>";
@@ -1314,24 +1331,21 @@
         '<h2 class="section-heading">Dados do anexo</h2>' +
         renderAnexoCampos(anexo, idx - 1) +
         "</section>"
-      : anexos
+      : renderCommonAreaName() + (anexos
       ? '<p class="section-desc area-note">Equipamentos e pontos das áreas comuns fora dos anexos: térreo, lazer das torres, praças e playground. Cada anexo tem a sua aba.</p>'
-      : '<p class="section-desc area-note">Tem clube, guarita, área técnica ou outro prédio de apoio? Use “+ Adicionar anexo” para cadastrar cada um com seus equipamentos.</p>';
+      : '<p class="section-desc area-note">Tem clube, guarita, área técnica ou outro prédio de apoio? Use “+ Adicionar anexo” para cadastrar cada um com seus equipamentos.</p>');
 
-    const onde = anexo ? nomeAnexo(anexo, idx - 1) : "Área Comum";
+    const onde = anexo ? esc(nomeAnexo(anexo, idx - 1))
+      : '<span data-common-name>' + esc(commonAreaName()) + '</span>';
     return (
       tabs +
       intro +
       '<section class="form-section">' +
-      '<h2 data-briefing-section tabindex="-1" class="section-heading">Equipamentos · ' + esc(onde) + "</h2>" +
-      '<div class="equip-toolbar">' +
-      '<span class="equip-count">' + ativos + " selecionado(s) de " + COMMON_EQUIPMENT_CATALOG.length + "</span>" +
-      renderSegmented(["Todos", "Apenas marcados"], state.commonFilterOnlyActive ? "Apenas marcados" : "Todos", "ui.commonFilter", false) +
-      "</div>" +
-      renderEquipList(COMMON_EQUIPMENT_CATALOG, alvo.equipments, "common", state.commonFilterOnlyActive) +
+      '<h2 data-briefing-section tabindex="-1" class="section-heading">Equipamentos · ' + onde + "</h2>" +
+      renderEquipmentControls(COMMON_EQUIPMENT_CATALOG, alvo.equipments, "common", state.commonFilterOnlyActive) +
       "</section>" +
       '<section class="form-section">' +
-      '<h2 data-briefing-section tabindex="-1" class="section-heading">Pontos de Sistemas · ' + esc(onde) + "</h2>" +
+      '<h2 data-briefing-section tabindex="-1" class="section-heading">Pontos de Sistemas · ' + onde + "</h2>" +
       renderSystemPoints(
         [
           { key: "tv", label: "Pontos de TV", data: alvo.sistemas.tv, placeholder: anexo ? "Ex.: Salão, academia" : "Ex.: Salão de festas, academia" },
@@ -1350,14 +1364,21 @@
     const c = state.comum;
     const perfil = S.areaComumPerfil(state.obra);
 
-    return (
-      '<div class="step-header">' +
+    const named = Boolean(commonAreaName());
+    const header = '<div class="step-header">' +
       '<span class="eyebrow">Etapa 04 de 05 · Área Comum e Sistemas</span>' +
-      '<h1 class="step-title">Infraestrutura das áreas comuns.</h1>' +
+      '<h1 class="step-title">' + (named ? "Infraestrutura das áreas comuns." : "Nomeie a área comum") + "</h1>" +
       '<p class="step-subtitle">' +
-      "Preencha as áreas comuns e, se houver, cada anexo em sua aba. A infraestrutura geral, abaixo, vale para o empreendimento todo." +
+      (named ? "Preencha as áreas comuns e, se houver, cada anexo em sua aba. A infraestrutura geral, abaixo, vale para o empreendimento todo."
+        : "Comece pela área principal. Depois, você poderá definir os equipamentos e cadastrar anexos, se houver.") +
       "</p>" +
-      "</div>" +
+      "</div>";
+    if (!named) {
+      return header + '<form id="commonAreaNameForm" class="common-area-name-card" novalidate>' +
+        renderCommonAreaName(true) + "</form>";
+    }
+    return (
+      header +
       renderAreaAtiva() +
       '<div class="group-divider"><h2 data-briefing-section tabindex="-1" class="group-heading">Infraestrutura geral</h2><p class="section-desc">Vale para o empreendimento todo, uma vez só.</p></div>' +
       '<section class="form-section">' +
@@ -1653,7 +1674,8 @@
         .join("") +
       "</div>" +
       (anexosRev.length
-        ? '<div style="margin-top:16px"><div class="summary-v" style="font-weight:600;margin-bottom:6px">Áreas comuns</div>' + chipsRev(commonList) + "</div>" +
+        ? '<div style="margin-top:16px"><div class="summary-v" style="font-weight:600;margin-bottom:6px">' +
+          esc(commonAreaName() || "Áreas comuns") + "</div>" + chipsRev(commonList) + "</div>" +
           anexosRev
             .map(function (a, i) {
               return (
@@ -1703,8 +1725,12 @@
     progressFill.style.width = pct + "%";
 
     stepPills.innerHTML = STEPS.map(function (st, i) {
-      const cls = i === state.step ? "step-pill active" : i < state.step ? "step-pill done" : "step-pill";
-      return '<button type="button" class="' + cls + '" data-step-pill="' + i + '">' + esc(st.short) + "</button>";
+      const active = i === state.step;
+      const cls = active ? "step-pill active" : i < state.step ? "step-pill done" : "step-pill";
+      const current = active ? ' aria-current="step"' : "";
+      const number = String(i + 1).padStart(2, "0");
+      return '<button type="button" class="' + cls + '" data-step-pill="' + i + '"' + current + '>' +
+        '<span class="step-pill-index">' + number + '</span> <span>' + esc(st.short) + '</span></button>';
     }).join("");
 
     btnPrev.disabled = state.step === 0;
@@ -1724,13 +1750,10 @@
   let subsectionAnimation;
 
   function animateBriefingContent(element, distance) {
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const start = { opacity: distance ? 0.18 : 0.84 };
-    if (distance && !reducedMotion) start.transform = "translateY(" + distance + "px)";
-    const frames = [start, { opacity: 1, transform: "none" }];
-    return element.animate(frames, {
-      duration: distance ? 340 : 160,
-      easing: distance ? "ease-in-out" : "ease-out"
+    return window.EscalaMotion.enter(element, {
+      distance,
+      duration: distance ? 420 : 160,
+      opacity: distance ? 0.12 : 0.84
     });
   }
 
@@ -1803,6 +1826,89 @@
     frame = requestAnimationFrame(animateScroll);
   }
 
+  const pendingEquipmentRemoval = new WeakMap();
+
+  function removeFilteredEquipment(row, catalog, equipment, scope) {
+    const animations = row.getAnimations({ subtree: true });
+    const completion = Promise.allSettled(animations.map(function (animation) { return animation.finished; }));
+    pendingEquipmentRemoval.set(row, completion);
+    completion.then(function () {
+      if (!row.isConnected || pendingEquipmentRemoval.get(row) !== completion) return;
+      pendingEquipmentRemoval.delete(row);
+      const list = row.parentElement;
+      const section = list.closest(".form-section");
+      const restoreFocus = row.contains(document.activeElement);
+      row.remove();
+      if (!list.firstElementChild) list.outerHTML = renderEquipList(catalog, equipment, scope, true);
+      if (restoreFocus) {
+        const target = list.querySelector(".equip-row.active [data-equip-toggle]") ||
+          section.querySelector(".equip-toolbar [data-seg].active");
+        target?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function equipmentContext(scope) {
+    if (scope === "common") {
+      return { catalog: COMMON_EQUIPMENT_CATALOG, equipment: areaAtiva().equipments, filter: "commonFilterOnlyActive" };
+    }
+    const unit = state.unidades[state.activeUnitIndex];
+    return { catalog: unitCatalog(unit.kind), equipment: unit.equipments, filter: "unitFilterOnlyActive" };
+  }
+
+  function setEquipmentFilter(button, scope) {
+    const group = button.parentElement;
+    const motion = window.EscalaMotion;
+    const previous = motion.segmentPosition(group);
+    const { catalog, equipment, filter } = equipmentContext(scope);
+    state[filter] = button.dataset.value === "Apenas marcados";
+    persist();
+    group.querySelectorAll("[data-seg]").forEach(function (option) {
+      option.classList.toggle("active", option === button);
+      option.setAttribute("aria-pressed", String(option === button));
+    });
+    motion.slideSegment(group, previous);
+    const results = group.closest(".form-section").querySelector(".equip-results");
+    results.innerHTML = renderEquipList(catalog, equipment, scope, state[filter]);
+    if (!motion.reduced()) motion.enter(results, { duration: 220, opacity: 0.5 });
+  }
+
+  function updateEquipmentField(el) {
+    const { equipment } = equipmentContext(el.dataset.scope);
+    const id = el.dataset.id;
+    if (!equipment[id]) equipment[id] = { enabled: true, qty: "1", model: "-", obs: "" };
+    equipment[id][el.dataset.equipField] = el.value;
+    persist();
+  }
+
+  mount.addEventListener("input", function (event) {
+    if (event.target.matches("input[data-equip-field], textarea[data-equip-field]")) {
+      updateEquipmentField(event.target);
+    }
+  });
+
+  mount.addEventListener("change", function (event) {
+    const el = event.target;
+    if (el.matches("select[data-equip-field]")) updateEquipmentField(el);
+    if (!el.matches("[data-equip-toggle]")) return;
+    const scope = el.dataset.equipToggle;
+    const id = el.dataset.id;
+    const { catalog, equipment, filter } = equipmentContext(scope);
+    if (!equipment[id]) {
+      const spec = catalog.find(function (item) { return item.id === id; });
+      equipment[id] = { enabled: el.checked, qty: "1", model: spec?.models[0] || "-", obs: "" };
+    } else {
+      equipment[id].enabled = el.checked;
+    }
+    persist();
+    const row = el.closest(".equip-row");
+    pendingEquipmentRemoval.delete(row);
+    row.classList.toggle("active", el.checked);
+    row.querySelector(".equip-disclosure").inert = !el.checked;
+    row.closest(".form-section").querySelector(".equip-count").textContent = equipmentCount(catalog, equipment);
+    if (state[filter] && !el.checked) removeFilteredEquipment(row, catalog, equipment, scope);
+  });
+
   function bindEvents() {
     mount.querySelectorAll("[data-dd]").forEach(function (select) {
       select.addEventListener("change", function () {
@@ -1858,6 +1964,40 @@
         if (tab && i >= 0) tab.textContent = nomeAnexo({ nome: el.value }, i);
       });
     });
+
+    const areaName = document.getElementById("fAreaComumNome");
+    const areaNameForm = document.getElementById("commonAreaNameForm");
+    if (areaNameForm) {
+      areaNameForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        const name = areaName.value.trim();
+        if (!name) {
+          showStep4Errors = true;
+          markStep4Errors();
+          areaName.focus();
+          return;
+        }
+        state.comum.nome = name;
+        state.activeAreaIndex = 0;
+        persist();
+        render();
+        if (!window.EscalaMotion.reduced()) animateBriefingContent(mount, 0);
+        mount.querySelector('[data-area-tab="0"]')?.focus({ preventScroll: true });
+      });
+    } else if (areaName) {
+      areaName.addEventListener("change", function () {
+        state.comum.nome = areaName.value.trim();
+        if (!commonAreaName()) {
+          requireStep4();
+          return;
+        }
+        areaName.value = commonAreaName();
+        mount.querySelectorAll("[data-common-name]").forEach(function (label) {
+          label.textContent = commonAreaName();
+        });
+        persist();
+      });
+    }
 
     mount.querySelectorAll("[data-bind]").forEach(function (el) {
       el.addEventListener("input", function () {
@@ -1971,13 +2111,17 @@
 
     mount.querySelectorAll("[data-seg]").forEach(function (btn) {
       btn.addEventListener("click", function () {
+        if (btn.classList.contains("active")) return;
         const key = btn.dataset.seg;
         const val = btn.dataset.value;
-        if (key === "ui.unitFilter") {
-          state.unitFilterOnlyActive = val === "Apenas marcados";
-        } else if (key === "ui.commonFilter") {
-          state.commonFilterOnlyActive = val === "Apenas marcados";
-        } else if (key === "unit.kind") {
+        if (key === "ui.unitFilter" || key === "ui.commonFilter") {
+          setEquipmentFilter(btn, key === "ui.unitFilter" ? "unit" : "common");
+          return;
+        }
+        const motion = window.EscalaMotion;
+        const previous = motion.segmentPosition(btn.parentElement);
+        const restoreFocus = document.activeElement === btn;
+        if (key === "unit.kind") {
           state.unidades[state.activeUnitIndex].kind = val;
         } else if (key === "unit.systems.central") {
           state.unidades[state.activeUnitIndex].systems.central = val;
@@ -1992,6 +2136,9 @@
         }
         persist();
         render();
+        const group = mount.querySelector('[data-seg="' + CSS.escape(key) + '"]')?.parentElement;
+        motion.slideSegment(group, previous);
+        if (restoreFocus) group?.querySelector(".active")?.focus({ preventScroll: true });
       });
     });
 
@@ -2108,40 +2255,6 @@
       });
     });
 
-    mount.querySelectorAll("[data-equip-toggle]").forEach(function (chk) {
-      chk.addEventListener("change", function () {
-        const scope = chk.dataset.equipToggle;
-        const id = chk.dataset.id;
-        const catalog = scope === "unit" ? unitCatalog(state.unidades[state.activeUnitIndex].kind) : COMMON_EQUIPMENT_CATALOG;
-        const targetMap = scope === "unit" ? state.unidades[state.activeUnitIndex].equipments : areaAtiva().equipments;
-        const spec = catalog.find(function (x) {
-          return x.id === id;
-        });
-        if (!targetMap[id]) {
-          targetMap[id] = { enabled: chk.checked, qty: "1", model: (spec && spec.models[0]) || "-", obs: "" };
-        } else {
-          targetMap[id].enabled = chk.checked;
-        }
-        persist();
-        render();
-        const nextToggle = mount.querySelector('[data-equip-toggle="' + scope + '"][data-id="' + id + '"]');
-        if (nextToggle) nextToggle.focus({ preventScroll: true });
-      });
-    });
-
-    mount.querySelectorAll("[data-equip-field]").forEach(function (el) {
-      const evt = el.tagName === "SELECT" ? "change" : "input";
-      el.addEventListener(evt, function () {
-        const scope = el.dataset.scope;
-        const id = el.dataset.id;
-        const field = el.dataset.equipField;
-        const targetMap = scope === "unit" ? state.unidades[state.activeUnitIndex].equipments : areaAtiva().equipments;
-        if (!targetMap[id]) targetMap[id] = { enabled: true, qty: "1", model: "-", obs: "" };
-        targetMap[id][field] = el.value;
-        persist();
-      });
-    });
-
     mount.querySelectorAll("[data-sys-rooms]").forEach(function (el) {
       el.addEventListener("input", function () {
         const parts = el.dataset.sysRooms.split(".");
@@ -2159,7 +2272,6 @@
         state.step = Number(btn.dataset.jump);
         persist();
         render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
       });
     });
 
@@ -2186,7 +2298,6 @@
         keyInputError = "";
         persist();
         render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
 
@@ -2263,7 +2374,6 @@
         keyInputError = "";
         persist();
         render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
 
@@ -2340,6 +2450,7 @@
     }
   }
 
+  let renderedScreen;
   let renderedStep;
   let stepAnimation;
 
@@ -2354,7 +2465,13 @@
 
   function render() {
     if (cancelSectionScroll) cancelSectionScroll();
+    if (state.screen === "form" && state.step === STEPS.length - 1 && !commonAreaName()) {
+      state.step = 3;
+      state.activeAreaIndex = 0;
+    }
+    const previousScreen = renderedScreen;
     const previousStep = renderedStep;
+    renderedScreen = state.screen;
     renderedStep = state.screen === "form" ? state.step : undefined;
     // Mantém a tensão da cidade em dia com a cidade da Etapa 1 (revisão e envio incluídos).
     const antes = state.voltagem.cidadeTensao + "|" + state.voltagem.concessionaria;
@@ -2371,13 +2488,12 @@
     bindEvents();
     markStep1Errors();
     markStep4Errors();
-    if (renderedStep !== previousStep) {
+    if (previousScreen && (renderedScreen !== previousScreen || renderedStep !== previousStep)) {
       if (stepAnimation) stepAnimation.cancel();
       if (subsectionAnimation) subsectionAnimation.cancel();
-      if (renderedStep !== undefined && previousStep !== undefined) {
-        window.scrollTo({ top: 0, behavior: "instant" });
-        stepAnimation = animateBriefingContent(mount, renderedStep > previousStep ? 8 : -8);
-      }
+      window.scrollTo({ top: 0, behavior: "instant" });
+      const backwards = renderedScreen === "welcome" || renderedStep < previousStep;
+      stepAnimation = animateBriefingContent(mount, backwards ? -16 : 16);
     }
     updateReviewContinue();
   }
@@ -2385,10 +2501,11 @@
   if (brandHome) {
     brandHome.addEventListener("click", function (e) {
       e.preventDefault();
+      const alreadyHome = state.screen === "welcome";
       state.screen = "welcome";
       persist(true);
       render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (alreadyHome) window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
 
@@ -2438,11 +2555,19 @@
     const btn = e.target.closest("[data-step-pill]");
     if (!btn) return;
     const target = Number(btn.dataset.stepPill);
+    if (target === STEPS.length - 1 && !commonAreaName()) {
+      const areaNameForm = document.getElementById("commonAreaNameForm");
+      if (areaNameForm) areaNameForm.requestSubmit();
+      else requireStep4();
+      return;
+    }
+    const sameStep = state.screen === "form" && state.step === target;
     state.screen = "form";
     state.step = target;
     persist(true);
     render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (e.detail === 0) stepPills.querySelector('[data-step-pill="' + target + '"]')?.focus({ preventScroll: true });
+    if (sameStep) window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   btnPrev.addEventListener("click", function () {
@@ -2450,11 +2575,15 @@
       state.step--;
       persist(true);
       render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   });
 
   btnNext.addEventListener("click", function () {
+    const areaNameForm = document.getElementById("commonAreaNameForm");
+    if (areaNameForm) {
+      areaNameForm.requestSubmit();
+      return;
+    }
     const offset = briefingScrollOffset();
     const currentScroll = window.scrollY;
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
@@ -2478,7 +2607,6 @@
       state.step++;
       persist(true);
       render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   });
 

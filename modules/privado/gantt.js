@@ -417,12 +417,19 @@
       {
         id: "gantt",
         label: "Gantt da equipe",
+        icon: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h8m-4 6h10m-6 6h8M4 3v18"/></svg>',
         render: function () {
-          return '<iframe class="gantt-team-frame" src="modules/privado/gantt-semanal.html?v=20261211-2" title="Gantt semanal da equipe"></iframe>' +
+          return '<iframe class="gantt-team-frame" src="modules/privado/gantt-semanal.html?v=20261211-43" title="Gantt semanal da equipe"></iframe>' +
             '<div class="gantt-horizontal-bar"><div class="gantt-horizontal-scroll" role="region" tabindex="0" aria-label="Rolagem horizontal do Gantt"><div></div></div></div>';
         }
       },
-      { id: "pessoal", label: "Atividades pessoais", render: render, bind: bind }
+      {
+        id: "pessoal",
+        label: "Atividades pessoais",
+        icon: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+        render: render,
+        bind: bind
+      }
     ]
   });
 })(window);
