@@ -129,11 +129,6 @@
     return "Boa noite";
   }
 
-  function todayLabel() {
-    const txt = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-    return txt.charAt(0).toUpperCase() + txt.slice(1);
-  }
-
   function renderHome() {
     const B = global.EscalaAniversario;
     const myName = B ? B.firstName(B.mePerson()?.name) : "";
@@ -188,7 +183,6 @@
 
     return (
       '<section class="home-head">' +
-      '<span class="eyebrow page-date">' + S.esc(todayLabel()) + "</span>" +
       '<h1 class="admin-title">' + greeting() + (myName ? ", " + S.esc(myName) : "") + ".</h1>" +
       (birthdayNote
         ? '<p class="admin-sub home-bday-note"><span aria-hidden="true">🎂</span> ' + S.esc(birthdayNote) + "</p>"
@@ -347,22 +341,8 @@
     if (out.section && typeof out.section.bind === "function") out.section.bind(adminMount, ctx);
   }
 
-  // A data do dia fica acima do titulo em todas as paginas do painel, sem mudar a altura do titulo.
-  function addPageDate() {
-    const h1 = adminMount.querySelector("h1.admin-title");
-    if (!h1) return;
-    const box = h1.closest("header, .home-head");
-    if ((box || h1.parentElement).querySelector(".page-date")) return;
-    const date = document.createElement("span");
-    date.className = "eyebrow page-date";
-    date.textContent = todayLabel();
-    if (box) box.prepend(date);
-    else h1.before(date);
-  }
-
   function render() {
     renderRoute();
-    addPageDate();
     observePageHeading();
   }
 

@@ -2474,21 +2474,6 @@ html:has(> .admin-page) {
   margin-bottom: 32px;
 }
 
-/* Data do dia acima do titulo de cada pagina do painel. Ocupa o espaco de respiro acima
-   do titulo (margem negativa), entao todos os titulos continuam na mesma altura. */
-.page-date {
-  display: block;
-  line-height: 18px;
-  margin: -28px 0 10px;
-}
-
-/* Cabecalho de pagina padrao (global): data, titulo e descricao ficam sempre na mesma
-   posicao em todas as paginas, seja qual for o gap do cabecalho. Para mudar o espaco entre
-   o cabecalho e o resto (abas, filtros), mude so --module-head-gap; data e descricao descontam. */
-.module-head > .page-date {
-  margin-bottom: calc(10px - var(--module-head-gap));
-}
-
 .module-head > .admin-title + .admin-sub {
   margin-top: calc(6px - var(--module-head-gap));
 }
