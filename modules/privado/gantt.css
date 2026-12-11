@@ -323,19 +323,121 @@
 .equipe-task-link { color: var(--brand-navy); font-weight: 600; text-decoration: none; }
 .equipe-task-link:hover { color: var(--brand-teal); text-decoration: underline; }
 
-.equipe-row-actions { display: flex; align-items: center; gap: 12px; }
+.equipe-person-data { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .equipe-bday { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.equipe-bday .input { width: 72px; min-height: 32px; height: 32px; padding: 0 8px; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.equipe-bday .input { width: 80px; min-height: 36px; padding: 0 8px; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
 .equipe-bday .input[aria-invalid="true"] { border-color: var(--impact-ink); }
-.equipe-bday-today { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #fff3e6; color: #b45309; font-size: 11px; font-weight: 600; line-height: 16px; }
+.equipe-bday-today { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--impact-bg); color: var(--impact-ink); font-size: 11px; font-weight: 600; line-height: 16px; }
 .equipe-list .btn-secondary-sm,
 .equipe-open-work {
   text-decoration: none;
 }
 
 .equipe-head {
-  --module-head-gap: 0px;
+  --module-head-gap: 12px;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
   margin-bottom: 16px;
+}
+
+.equipe-indicators {
+  margin-bottom: 24px;
+}
+
+.equipe-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.equipe-metric {
+  padding: 16px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+}
+
+.equipe-metric-time {
+  border-color: color-mix(in srgb, var(--brand-teal) 22%, var(--surface-selected));
+  background: var(--surface-selected);
+}
+
+.equipe-metric dt {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.equipe-metric dd {
+  margin: 4px 0 0;
+  color: var(--brand-navy);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.equipe-metric .equipe-metric-sample,
+.equipe-metric-note {
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.equipe-metric-note {
+  margin: 8px 0 0;
+}
+
+.equipe-parallel {
+  margin-bottom: 24px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+}
+
+.equipe-parallel-periods {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.equipe-parallel-periods > li {
+  display: grid;
+  grid-template-columns: minmax(152px, 24%) minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--divider);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.equipe-parallel-date {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.equipe-parallel-links {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 16px;
+  overflow-wrap: anywhere;
+}
+
+.equipe-parallel-context {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.equipe-tasks-heading {
+  margin-bottom: 12px;
 }
 
 .equipe-filters {
@@ -394,11 +496,16 @@
 .equipe-task-row + .equipe-task-row { border-top: 1px solid var(--divider); }
 .equipe-task-row .equipe-task-link { overflow-wrap: anywhere; }
 
-.equipe-task-due {
+.equipe-task-meta {
+  display: grid;
+  gap: 4px;
   color: var(--ink-muted);
   font-size: 12px;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
+
+.equipe-task-duration { color: var(--brand-teal); }
 
 .equipe-task-status {
   justify-self: start;
@@ -414,6 +521,16 @@
 .equipe-task-status[data-state="late"] { background: var(--impact-bg); color: var(--impact-ink); }
 
 @media (max-width: 560px) {
+  .equipe-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .equipe-metric { padding: 12px; }
+  .equipe-metric-time { grid-column: 1 / -1; }
+
+  .equipe-parallel-periods > li { grid-template-columns: minmax(0, 1fr); }
+
   .equipe-filters {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

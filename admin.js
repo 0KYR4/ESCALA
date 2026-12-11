@@ -31,7 +31,7 @@
   function loadScheduleModules() {
     const tag = document.createElement("script");
     tag.type = "module";
-    tag.src = "modules/privado/index.js?v=20261211-44";
+    tag.src = "modules/privado/index.js?v=20261211-46";
     tag.onload = tag.onerror = function () {
       const waitingForSchedule = Object.hasOwn(scheduleModules, parseRoute().module);
       scheduleLoading = false;
