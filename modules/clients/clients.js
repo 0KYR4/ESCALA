@@ -2,6 +2,7 @@
   "use strict";
 
   const S = global.EscalaStore;
+  const workspace = global.EscalaWorkspace;
   const esc = S.esc;
   const collapsedWorks = new Set();
   let searchQuery = "";
@@ -40,6 +41,7 @@
   function openClientDialog(ctx, options) {
     const { client, project, submission, sourceBriefing } = options || {};
     const linking = Boolean(project || submission);
+    const canCreate = workspace.canEdit("clientes");
     const clients = linking ? S.getClients() : [];
     const source = submission || sourceBriefing;
     const obra = (source && source.obra) || {};
@@ -65,7 +67,8 @@
           '<div class="field"><label for="clientChoice">Cliente</label><select id="clientChoice" class="select" required>' +
           '<option value="">Selecione um cliente</option>' +
           clientOptions(clients, project && project.clientId) +
-          '<option value="new"' + (!clients.length ? " selected" : "") + '>Criar novo cliente</option></select></div>'
+          (canCreate ? '<option value="new"' + (!clients.length ? " selected" : "") + '>Criar novo cliente</option>' : "") +
+          '</select></div>'
         : sourceBriefing ? '<p class="admin-sub">Confira os dados de contato da ficha antes de salvar.</p>' : "") +
       '<fieldset class="client-fields">' + clientFields(data) + '</fieldset>' +
       '<div class="modal-actions"><p class="field-error" role="alert" hidden></p>' +
@@ -85,7 +88,7 @@
     dialog.querySelector("[data-close]").addEventListener("click", function () { dialog.close(); });
     dialog.addEventListener("close", function () { dialog.remove(); });
 
-    form.addEventListener("submit", function (event) {
+    form.addEventListener("submit", async function (event) {
       event.preventDefault();
       const error = form.querySelector('[role="alert"]');
       error.hidden = true;
@@ -94,9 +97,9 @@
         if (linking) {
           const target = project ? { projectId: project.id } : { submissionId: submission.id };
           const choice = select.value === "new" ? { create: values } : { clientId: select.value };
-          S.assignClient(target, choice);
+          await S.assignClient(target, choice);
         } else {
-          S.saveClient(values, client && client.id);
+          await S.saveClient(values, client && client.id);
         }
       } catch (failure) {
         error.textContent = failure instanceof DOMException
@@ -131,7 +134,7 @@
       "</div>" +
       '<div class="admin-row-actions">' +
       '<a class="btn-secondary-sm is-strong" href="#/empreendimento/' + esc(encodeURIComponent(project.id)) + '">Abrir empreendimento <span aria-hidden="true">→</span></a>' +
-      (canUseContact
+      (workspace.canEdit("clientes") && canUseContact
         ? '<button type="button" class="btn-secondary-sm" data-use-contact="' + esc(briefing.id) + '" data-client-id="' + esc(client.id) + '">Usar contato da ficha</button>'
         : "") +
       "</div>" +
@@ -164,12 +167,13 @@
         (client.demo ? '<span class="badge-soft">Demonstração</span>' : "") + "</div>" +
         (contact.length ? '<div class="admin-row-meta">' + contact.map(function (value) { return "<span>" + esc(value) + "</span>"; }).join("") + "</div>" : "") +
         "</div>" +
-        '<button type="button" class="btn-secondary-sm client-edit" data-edit-client="' + esc(client.id) + '">Editar cliente</button></div>' +
-        '<div class="client-works-bar">' +
+        (workspace.canEdit("clientes") ? '<button type="button" class="btn-secondary-sm client-edit" data-edit-client="' + esc(client.id) + '">Editar cliente</button>' : "") +
+        '</div>' +
+        (workspace.can("briefing") ? '<div class="client-works-bar">' +
         (works.length
           ? '<button type="button" class="btn-secondary-sm client-works-toggle" data-client-works="' + esc(client.id) + '" aria-expanded="' + open + '" aria-controls="' + worksId + '">Empreendimentos <span class="filter-count">' + works.length + '</span><span class="client-chevron" aria-hidden="true"></span></button>'
           : '<span class="client-works-empty">Sem empreendimentos</span>') +
-        "</div>" +
+        "</div>" : "") +
         (works.length
           ? '<ul class="client-works" id="' + worksId + '"' + (open ? "" : " hidden") + ">" +
             works.map(function (project) {
@@ -191,7 +195,8 @@
   }
 
   function bindClients(mount, ctx) {
-    mount.querySelector("#btnNewClient").addEventListener("click", function () { openClientDialog(ctx); });
+    if (!workspace.canEdit("clientes")) mount.querySelector("#btnNewClient").remove();
+    mount.querySelector("#btnNewClient")?.addEventListener("click", function () { openClientDialog(ctx); });
     const results = mount.querySelector(".client-list");
     mount.querySelector("#clientSearch").addEventListener("input", function (event) {
       searchQuery = event.target.value;

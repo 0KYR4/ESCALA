@@ -3,7 +3,6 @@
 (function (global) {
   "use strict";
 
-  const TEAM_KEY = "escala_equipe_v1";
   const ME_KEY = "escala_eu";
   const SEEN_KEY = "escala_aniversario_visto";
   const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -14,20 +13,17 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   function people() {
-    try {
-      const saved = JSON.parse(global.localStorage.getItem(TEAM_KEY));
-      return Array.isArray(saved) ? saved.filter(p => p && typeof p.name === "string") : [];
-    } catch { return []; }
+    return global.EscalaWorkspace.read("team");
   }
 
   function me() {
-    try { return global.localStorage.getItem(ME_KEY) || ""; } catch { return ""; }
+    try { return global.localStorage.getItem(ME_KEY + "_" + global.EscalaWorkspace.username) || ""; } catch { return ""; }
   }
 
   function setMe(id) {
     try {
-      if (id) global.localStorage.setItem(ME_KEY, id);
-      else global.localStorage.removeItem(ME_KEY);
+      if (id) global.localStorage.setItem(ME_KEY + "_" + global.EscalaWorkspace.username, id);
+      else global.localStorage.removeItem(ME_KEY + "_" + global.EscalaWorkspace.username);
     } catch { /* Preferencia so desta sessao. */ }
   }
 

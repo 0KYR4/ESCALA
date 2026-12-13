@@ -3,52 +3,8 @@
 
   const S = global.EscalaStore;
   const esc = S.esc;
-  const GANTT_KEY = "escala_gantt_v1";
-  const DEMO_GANTT = [
-    {
-      id: "g_1",
-      group: "Edifício Jorge Tibiriçá",
-      title: "Anteprojeto Elétrico",
-      owner: "Adriano",
-      start: "2026-12-01",
-      end: "2026-12-10",
-      progress: 100,
-      status: "Concluído"
-    },
-    {
-      id: "g_2",
-      group: "Edifício Jorge Tibiriçá",
-      title: "Pré-Executivo",
-      owner: "Pedro",
-      start: "2026-12-08",
-      end: "2026-12-18",
-      progress: 60,
-      status: "Em andamento"
-    },
-    {
-      id: "g_3",
-      group: "Edifício Jorge Tibiriçá",
-      title: "Executivo",
-      owner: "Caique",
-      start: "2026-12-17",
-      end: "2026-12-30",
-      progress: 15,
-      status: "Em andamento"
-    },
-    {
-      id: "g_4",
-      group: "Rotina Pessoal",
-      title: "Portal de Briefing + Automações",
-      owner: "Adriano",
-      start: "2026-12-04",
-      end: "2026-12-22",
-      progress: 45,
-      status: "Em andamento"
-    }
-  ];
-
-  function getItems() { return S.loadList(GANTT_KEY, DEMO_GANTT); }
-  function saveItems(list) { S.saveList(GANTT_KEY, list); }
+  function getItems() { return global.EscalaWorkspace.read("activities"); }
+  function saveItems(activities) { return global.EscalaWorkspace.save({ activities }); }
   let filterText = "";
   let filterGroup = "Todos";
   let showAddForm = false;
@@ -133,7 +89,7 @@
       button.addEventListener("click", function () { dialog.close(); });
     });
     dialog.addEventListener("close", function () { dialog.remove(); }, { once: true });
-    form.addEventListener("submit", function (event) {
+    form.addEventListener("submit", async function (event) {
       event.preventDefault();
       error.hidden = true;
       const values = Object.fromEntries(new FormData(form));
@@ -162,7 +118,7 @@
         title: title, group: values.group.trim() || "Geral", owner: values.owner.trim(),
         notes: values.notes.trim(), progress: progress, status: status, subtasks: subtasks
       });
-      saveItems(items);
+      try { await saveItems(items); } catch { return; }
       dialog.close();
       ctx.render();
       const trigger = Array.from(document.querySelectorAll("[data-g-detail]")).find(function (button) {
@@ -302,6 +258,10 @@
   }
 
   function bind(mount, ctx) {
+    if (!global.EscalaWorkspace.canEdit("pessoal")) {
+      mount.querySelectorAll("#btnToggleAddGantt, [data-g-del], [data-g-detail]").forEach(el => el.remove());
+      mount.querySelectorAll("[data-g-status]").forEach(el => el.disabled = true);
+    }
     const btnToggleAdd = document.getElementById("btnToggleAddGantt");
     if (btnToggleAdd) {
       btnToggleAdd.addEventListener("click", function () {
@@ -320,7 +280,7 @@
 
     const btnSave = document.getElementById("btnSaveGantt");
     if (btnSave) {
-      btnSave.addEventListener("click", function () {
+      btnSave.addEventListener("click", async function () {
         const title = (document.getElementById("gTitle").value || "").trim();
         const start = document.getElementById("gStart").value;
         const end = document.getElementById("gEnd").value;
@@ -339,7 +299,7 @@
           progress: 0,
           status: "Pendente"
         });
-        saveItems(items);
+        try { await saveItems(items); } catch { return; }
         showAddForm = false;
         ctx.toast("Atividade adicionada!");
         ctx.render();
@@ -364,7 +324,7 @@
     });
 
     mount.querySelectorAll("[data-g-status]").forEach(function (sel) {
-      sel.addEventListener("change", function () {
+      sel.addEventListener("change", async function () {
         const items = getItems();
         items.forEach(function (it) {
           if (it.id === sel.dataset.gStatus) {
@@ -374,7 +334,7 @@
             else if (it.progress === 0 || it.progress === 100) it.progress = 50;
           }
         });
-        saveItems(items);
+        try { await saveItems(items); } catch { return; }
         ctx.render();
       });
     });
@@ -399,8 +359,9 @@
     });
 
     mount.querySelectorAll("[data-g-del]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        saveItems(getItems().filter(function (it) { return it.id !== btn.dataset.gDel; }));
+      btn.addEventListener("click", async function () {
+        if (!await global.EscalaDialogs.confirm("Excluir atividade?", "A atividade será removida do cronograma da equipe.", "Excluir")) return;
+        try { await saveItems(getItems().filter(it => it.id !== btn.dataset.gDel)); } catch { return; }
         ctx.render();
       });
     });
@@ -430,6 +391,6 @@
         render: render,
         bind: bind
       }
-    ]
+    ].filter(section => global.EscalaWorkspace.can(section.id))
   });
 })(window);

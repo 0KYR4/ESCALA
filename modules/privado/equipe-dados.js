@@ -1,5 +1,4 @@
 (function (global) {
-  const key = 'escala_equipe_v1';
   const initial = [
     ['Adriano Oliveira', 'Adriano'],
     ['Bruno Reis', 'Bruno'],
@@ -32,9 +31,7 @@
   }
 
   function list() {
-    let saved;
-    try { saved = JSON.parse(global.localStorage.getItem(key)); } catch { /* Usa o cadastro inicial. */ }
-    if (!Array.isArray(saved)) saved = [...names].map(([id, name]) => ({ id, name }));
+    const saved = global.EscalaWorkspace.read("team");
     const members = new Map();
     for (const person of saved) {
       if (typeof person?.name !== 'string' || !isPerson(person.name)) continue;
@@ -44,42 +41,32 @@
       if (!existing || identity(person.name) === id) members.set(id, { ...existing, ...person, id, name });
     }
     const people = [...members.values()];
-    if (people.length !== saved.length || people.some((person, index) =>
-      person.id !== saved[index].id || person.name !== saved[index].name)) {
-      try { global.localStorage.setItem(key, JSON.stringify(people)); } catch { /* A lista continua disponível. */ }
-    }
     return people.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }
 
-  function include(incomingNames, { requireWrite = false } = {}) {
+  function include(incomingNames) {
     const people = list();
     const identities = new Set(people.map(person => person.id));
-    let changed = false;
     for (const raw of incomingNames) {
       const name = String(raw || '').trim();
       const id = memberId(name);
       if (!isPerson(name) || identities.has(id)) continue;
       identities.add(id);
       people.push({ id, name: canonicalName(id) || name });
-      changed = true;
-    }
-    if (changed) {
-      try { global.localStorage.setItem(key, JSON.stringify(people)); }
-      catch (error) { if (requireWrite) throw error; }
     }
     return people.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }
 
   // Atualiza dados de uma pessoa (ex.: aniversario). Valor vazio apaga o campo.
-  function update(id, patch) {
+  async function update(id, patch) {
     const people = list();
     const person = people.find(member => member.id === id);
-    if (!person) return false;
+    if (!person) throw new Error("Pessoa não encontrada.");
     for (const [field, value] of Object.entries(patch)) {
       if (value === '' || value == null) delete person[field];
       else person[field] = value;
     }
-    global.localStorage.setItem(key, JSON.stringify(people));
+    await global.EscalaWorkspace.save({ team: people });
     return true;
   }
 

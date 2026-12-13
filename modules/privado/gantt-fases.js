@@ -1,4 +1,4 @@
-import './equipe-dados.js?v=20261211-1';
+import './equipe-dados.js';
 
 export const phaseName = name => window.EscalaGanttVinculos.taskName(name).replace(/\s*[-–—]\s*sem cronograma\s*$/iu, '').trim();
 export const phaseKey = name => window.EscalaEquipe.identity(phaseName(name)).replace(/[^a-z0-9]/g, '');

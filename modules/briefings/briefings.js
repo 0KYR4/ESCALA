@@ -2,69 +2,13 @@
   "use strict";
 
   const S = global.EscalaStore;
+  const workspace = global.EscalaWorkspace;
+  const canEdit = () => workspace.canEdit("briefing");
   const Clients = global.EscalaClients;
   const esc = S.esc;
-  const CRITICAL_IDS = {
-    chuveiro_eletrico: "Chuveiro elétrico (220V)",
-    ac_split_1: "Ar-Condicionado Split 1",
-    ac_split_2: "Ar-Condicionado Split 2",
-    ac_split_3: "Ar-Condicionado Split 3",
-    ac_multisplit: "Ar-Condicionado Multisplit",
-    cooktop_eletrico: "Cooktop Elétrico",
-    cooktop_inducao: "Cooktop de Indução",
-    forno_eletrico: "Forno Elétrico",
-    lava_louca_220: "Lava-louças (220V)",
-    secadora_220: "Secadora (220V)",
-    lava_seca_220: "Lava e Seca (220V)",
-    churrasqueira_220: "Churrasqueira Elétrica (220V)",
-    hidro_eletrica: "Hidromassagem Elétrica",
-    grill_220: "Grill Elétrico (220V)",
-    cm_chuveiro_el: "Chuveiro Área Comum",
-    cm_ac_split_1: "Ar-Condicionado Área Comum",
-    cm_ac_multisplit: "Multisplit Área Comum",
-    cm_cooktop_el: "Cooktop Elétrico Área Comum",
-    cm_cooktop_ind: "Cooktop Indução Área Comum",
-    cm_forno_el: "Forno Elétrico Área Comum",
-    cm_sauna: "Sauna",
-    cm_lavadora_ind: "Lavadora Industrial",
-    cm_secadora_ind: "Secadora Industrial",
-    cm_churrasqueira_220: "Churrasqueira 220V Comum",
-    cm_grill_220: "Grill 220V Comum",
-    cm_esteira: "Esteira Academia",
-    cm_chopeira_220: "Chopeira 220V",
-    cm_hidro: "Hidro Elétrica Comum",
-    cm_ev_charger: "Carregador Veículo Elétrico",
-    ac_cassete: "Ar-Condicionado Cassete / Piso-teto",
-    boiler: "Aquecedor de água elétrico (boiler)",
-    fritadeira: "Fritadeira elétrica",
-    chapa: "Chapa elétrica",
-    refrig_comercial: "Refrigeração comercial"
-  };
-
-  const OTHER_NAMES = {
-    cafeteira: "Cafeteira elétrica",
-    letreiro: "Letreiro / fachada iluminada",
-    rack_ti: "Rack de TI / servidor",
-    microondas: "Forno Micro-ondas",
-    exaustor: "Exaustor"
-  };
-
+  const { countCriticalLoads, areaUnidadeTexto, summarizeEquipments, summaryChips } = global.EscalaEquipment;
   let searchQuery = "";
   let statusFilter = "Todos";
-  let activeDetailSub = null;
-
-  function countCriticalLoads(sub) {
-    let total = 0;
-    (sub.unidades || []).forEach(function (u) {
-      Object.keys(u.equipments || {}).forEach(function (id) {
-        if (u.equipments[id] && u.equipments[id].enabled && CRITICAL_IDS[id]) total++;
-      });
-    });
-    Object.keys((sub.areaComum && sub.areaComum.equipments) || {}).forEach(function (id) {
-      if (sub.areaComum.equipments[id] && sub.areaComum.equipments[id].enabled && CRITICAL_IDS[id]) total++;
-    });
-    return total;
-  }
 
   function subBadges(s) {
     const v = s.voltagem || {};
@@ -83,6 +27,7 @@
   }
 
   function statusSelect(p) {
+    if (!canEdit()) return '<span class="badge-soft">' + esc(p.status) + '</span>';
     return (
       '<select class="status-select status-' + esc(p.status) + '" data-proj-status="' + esc(p.id) + '" aria-label="Status de ' + esc(p.empreendimento) + '">' +
       ["Aguardando", "Recebido", "Aprovado"]
@@ -100,6 +45,7 @@
   }
 
   function deleteButton(attribute, id, label) {
+    if (!canEdit()) return "";
     return '<button type="button" class="btn-link-danger briefing-delete" ' + attribute + '="' + esc(id) + '"' +
       ' aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
@@ -107,14 +53,21 @@
   }
 
   function bindProjectControls(container, ctx) {
+    if (!canEdit()) {
+      container.querySelectorAll("[data-copy-link], .admin-open-link, [data-link-sub], #btnOpenNewProj, #importJsonInput, .orphan-hint").forEach(
+        el => (el.closest(".file-btn-wrap") || el).remove());
+    }
+    if (!canEdit() || !workspace.can("clientes")) {
+      container.querySelectorAll("[data-create-from], [data-link-client]").forEach(el => el.remove());
+    }
     container.querySelectorAll("[data-proj-status]").forEach(function (select) {
-      select.addEventListener("change", function () {
+      select.addEventListener("change", async function () {
         const projects = S.getProjects();
         const project = projects.find(function (item) { return item.id === select.dataset.projStatus; });
         if (!project) return;
         project.status = select.value;
         project.updatedAt = new Date().toISOString();
-        S.saveProjects(projects);
+        try { await S.saveProjects(projects); } catch { ctx.render(); return; }
         select.className = "status-select status-" + select.value;
         ctx.toast("Status atualizado para " + select.value);
         ctx.render();
@@ -169,7 +122,7 @@
       '<div class="admin-row">' +
       '<div class="admin-row-main">' +
       '<div class="admin-row-title">' +
-      (S.briefingKey(s) ? '<span class="key-pill is-muted">' + esc(S.briefingKey(s)) + "</span>" : "") +
+      (S.briefingKey(s) || s.acesso?.chaveInformada ? '<span class="key-pill is-muted">' + esc(S.briefingKey(s) || s.acesso.chaveInformada) + "</span>" : "") +
       '<span class="admin-row-name">' + esc(o.empreendimento || "Empreendimento sem nome") + "</span>" +
       subBadges(s) +
       "</div>" +
@@ -243,6 +196,7 @@
       "</div>" +
       '<div class="toolbar-actions">' +
       '<label class="btn-secondary btn-compact file-btn-wrap">Importar .JSON<input type="file" id="importJsonInput" accept=".json,application/json" /></label>' +
+      '<button type="button" class="btn-secondary btn-compact" id="refreshBriefings">Atualizar</button>' +
       '<button type="button" class="btn-primary btn-compact" id="btnOpenNewProj">+ Nova obra</button>' +
       "</div>" +
       "</div>" +
@@ -253,7 +207,6 @@
   }
 
   function openSubmissionDetail(sub, ctx) {
-    activeDetailSub = sub;
     const o = sub.obra || {};
     const v = sub.voltagem || {};
     const c = sub.areaComum || {};
@@ -271,47 +224,33 @@
     detailActions.innerHTML = project ? projectBriefingControls(project) : "";
     bindProjectControls(detailActions, ctx);
 
+    function fileLink(file) {
+      if (!file.fileId) return esc(file.name) + " (somente referência)";
+      return '<a download href="/api/attachments/' + esc(encodeURIComponent(file.fileId)) + '">' + esc(file.name) + '</a>';
+    }
+
     const unitBlocks = (sub.unidades || [])
       .map(function (u) {
-        const eqs = Object.keys(u.equipments || {}).filter(function (id) {
-          return u.equipments[id] && u.equipments[id].enabled;
-        });
-        const chips = eqs
-          .map(function (id) {
-            const item = u.equipments[id];
-            const label = (CRITICAL_IDS[id] || OTHER_NAMES[id] || id) + (item.qty ? " · " + item.qty + "x" : "") + (item.model && item.model !== "-" ? " · " + item.model : "");
-            return '<span class="summary-chip' + (CRITICAL_IDS[id] ? " impact" : "") + '">' + esc(label) + "</span>";
-          })
-          .join("");
+        const chips = equipChips(u.equipments);
         return (
           '<div style="margin-bottom:14px">' +
           '<div class="summary-v" style="font-weight:600;margin-bottom:6px">' +
-          esc((u.name || "Tipo") + " · " + (u.kind || "Apartamento") + " · " + (u.qty || "0") + " unid. · " + (u.kind === "Casa" ? "construída " + (u.area || "—") + " m² · lote " + (u.areaLote || "—") + " m²" : (u.area || "—") + " m²")) +
-          "</div>" +
-          (chips ? '<div class="summary-chips">' + chips + "</div>" : '<span class="summary-k">Sem equipamentos marcados.</span>') +
+          esc((u.name || "Tipo") + " · " + (u.kind || "Apartamento") + " · " + (u.qty || "0") + " unid. · " + areaUnidadeTexto(u)) +
+          "</div>" + chips +
           "</div>"
         );
       })
       .join("");
 
     function equipChips(map) {
-      return Object.keys(map || {})
-        .filter(function (id) {
-          return map[id] && map[id].enabled;
-        })
-        .map(function (id) {
-          const item = map[id];
-          const label = (CRITICAL_IDS[id] || OTHER_NAMES[id] || id) + (item.qty ? " · " + item.qty + "x" : "") + (item.model && item.model !== "-" ? " · " + item.model : "");
-          return '<span class="summary-chip' + (CRITICAL_IDS[id] ? " impact" : "") + '">' + esc(label) + "</span>";
-        })
-        .join("");
+      return summaryChips(summarizeEquipments(null, map));
     }
     const commonChips = equipChips(c.equipments);
     const anexos = Array.isArray(c.anexosLista) ? c.anexosLista : [];
     function areaBlock(title, chips) {
       return (
         '<div style="margin-top:12px"><div class="summary-v" style="font-weight:600;margin-bottom:6px">' + esc(title) + "</div>" +
-        (chips ? '<div class="summary-chips">' + chips + "</div>" : '<span class="summary-k">Sem equipamentos marcados.</span>') +
+        chips +
         "</div>"
       );
     }
@@ -322,9 +261,7 @@
             return areaBlock(String(a.nome || "").trim() || "Anexo " + (i + 1), equipChips(a.equipments));
           })
           .join("")
-      : commonChips
-      ? '<div class="summary-chips" style="margin-top:10px">' + commonChips + "</div>"
-      : "";
+      : '<div style="margin-top:10px">' + commonChips + "</div>";
 
     detailBody.innerHTML =
       '<div class="summary-block" style="padding-top:0;border-top:0">' +
@@ -341,9 +278,9 @@
         })
         .join("") +
       '<div class="summary-item"><span class="summary-k">Faseado</span><span class="summary-v">' + esc(o.faseado || "Não") + "</span></div>" +
-      '<div class="summary-item full"><span class="summary-k">Endereço / KMZ</span><span class="summary-v">' + esc((o.endereco || "—") + " · KMZ: " + (o.kmz ? o.kmz.name : "Não anexado")) + "</span></div>" +
+      '<div class="summary-item full"><span class="summary-k">Endereço / KMZ</span><span class="summary-v">' + esc(o.endereco || "—") + " · KMZ: " + (o.kmz ? fileLink(o.kmz) : "Não anexado") + "</span></div>" +
       '<div class="summary-item full"><span class="summary-k">Arquitetura</span><span class="summary-v">' +
-      esc(Array.isArray(o.arquitetura) && o.arquitetura.length ? o.arquitetura.map(function (f) { return f.name; }).join(", ") : "Nenhum arquivo anexado") +
+      (Array.isArray(o.arquitetura) && o.arquitetura.length ? o.arquitetura.map(fileLink).join(", ") : "Nenhum arquivo anexado") +
       "</span></div>" +
       "</div>" +
       "</div>" +
@@ -386,37 +323,24 @@
     const btnDetailJson = document.getElementById("btnDetailJson");
     if (btnDetailJson) {
       btnDetailJson.addEventListener("click", function () {
-        ctx.downloadJson(activeDetailSub, ((o.empreendimento || "briefing").toLowerCase().replace(/[^a-z0-9]+/g, "-")) + ".json");
+        location.href = "/api/briefings/" + encodeURIComponent(sub.id) + "/json";
       });
     }
   }
 
-  function markProjectReceived(chave, at) {
-    const target = String(chave || "").toUpperCase();
-    const list = S.getProjects();
-    list.forEach(function (p) {
-      if (String(p.chave || "").toUpperCase() === target && p.status === "Aguardando") {
-        p.status = "Recebido";
-        p.updatedAt = at || new Date().toISOString();
-      }
-    });
-    S.saveProjects(list);
-  }
-
-  function setSubKey(subId, chave) {
-    const subs = S.getSubmissions();
-    let found = null;
-    subs.forEach(function (s) {
-      if (s.id === subId) {
-        s.acesso = Object.assign({}, s.acesso || {}, { chave: chave });
-        found = s;
-      }
-    });
-    S.saveSubmissions(subs);
-    return found;
-  }
-
   function bindObras(mount, ctx) {
+    mount.querySelector("#refreshBriefings")?.addEventListener("click", async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await global.EscalaWorkspace.load();
+        ctx.render();
+      } catch (error) {
+        button.disabled = false;
+        ctx.toast(error.message);
+      }
+    });
+
     const btnOpenNewProj = document.getElementById("btnOpenNewProj");
     if (btnOpenNewProj) {
       btnOpenNewProj.addEventListener("click", function () {
@@ -458,7 +382,7 @@
           "Excluir obra"
         );
         if (!accepted) return;
-        S.saveProjects(S.getProjects().filter(function (p) { return p.id !== btn.dataset.delProj; }));
+        try { await S.saveProjects(S.getProjects().filter(function (p) { return p.id !== btn.dataset.delProj; })); } catch { return; }
         ctx.render();
       });
     });
@@ -474,22 +398,21 @@
       btn.addEventListener("click", async function () {
         const accepted = await global.EscalaDialogs.confirm(
           "Excluir briefing?",
-          "A ficha recebida será removida deste navegador.",
+          "A ficha e seus arquivos serão removidos do servidor para toda a equipe.",
           "Excluir briefing"
         );
         if (!accepted) return;
-        S.saveSubmissions(S.getSubmissions().filter(function (s) { return s.id !== btn.dataset.delSub; }));
+        try { await S.saveSubmissions(S.getSubmissions().filter(function (s) { return s.id !== btn.dataset.delSub; })); } catch { return; }
         ctx.render();
       });
     });
 
     mount.querySelectorAll("[data-link-sub]").forEach(function (sel) {
-      sel.addEventListener("change", function () {
+      sel.addEventListener("change", async function () {
         if (!sel.value) return;
         const proj = S.getProjects().find(function (p) { return p.id === sel.value; });
         if (!proj) return;
-        const sub = setSubKey(sel.dataset.linkSub, proj.chave);
-        markProjectReceived(proj.chave, sub && sub.geradoEm);
+        try { await S.linkBriefing(sel.dataset.linkSub, proj.id); } catch { ctx.render(); return; }
         ctx.toast("Briefing vinculado a " + proj.chave + ".");
         ctx.render();
       });
@@ -516,27 +439,23 @@
 
     const importJsonInput = document.getElementById("importJsonInput");
     if (importJsonInput) {
-      importJsonInput.addEventListener("change", function () {
-        const file = importJsonInput.files && importJsonInput.files[0];
+      importJsonInput.addEventListener("change", async function () {
+        const file = importJsonInput.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = function () {
-          try {
-            const parsed = JSON.parse(String(reader.result || "{}"));
-            if (!parsed || !parsed.obra) throw new Error("Formato inválido");
-            parsed.id = parsed.id || "SUB-" + Date.now();
-            parsed.geradoEm = parsed.geradoEm || new Date().toISOString();
-            const list = S.getSubmissions();
-            list.unshift(parsed);
-            S.saveSubmissions(list);
-            if (S.briefingKey(parsed)) markProjectReceived(S.briefingKey(parsed), parsed.geradoEm);
-            ctx.toast("Briefing importado com sucesso!");
-            ctx.render();
-          } catch (_) {
-            ctx.toast("Arquivo JSON inválido.");
-          }
-        };
-        reader.readAsText(file);
+        importJsonInput.disabled = true;
+        try {
+          const parsed = JSON.parse(await file.text());
+          await global.EscalaWorkspace.flush();
+          const result = await escalaRequest("import", "POST", parsed);
+          await global.EscalaWorkspace.load();
+          ctx.render();
+          ctx.toast(result.duplicate ? "Esta ficha já foi importada." : "Briefing importado com sucesso!");
+        } catch (error) {
+          ctx.toast(error instanceof SyntaxError ? "Arquivo JSON inválido." : error.message);
+        } finally {
+          importJsonInput.value = "";
+          importJsonInput.disabled = false;
+        }
       });
     }
   }
@@ -585,7 +504,8 @@
         '<div class="project-overview"><section class="project-panel"><h2 class="summary-title">Dados da obra</h2>' +
         (workFields ? '<dl class="project-fields">' + workFields + '</dl>' : '<p class="admin-sub">Dados da obra ainda não informados.</p>') +
         '</section><section class="project-panel"><h2 class="summary-title">Cliente</h2>' +
-        (client ? '<p class="project-client-name">' + esc(client.nome) + '</p>' : '<p class="admin-sub">Nenhum cliente vinculado.</p>') +
+        (!workspace.can("clientes") ? '<p class="admin-sub">Acesso restrito ao cadastro de clientes.</p>' :
+        client ? '<p class="project-client-name">' + esc(client.nome) + '</p>' : '<p class="admin-sub">Nenhum cliente vinculado.</p>') +
         contact.map(function (value) { return '<p class="admin-sub">' + esc(value) + '</p>'; }).join("") +
         '<button type="button" class="btn-secondary-sm project-link-client" data-link-client="' + esc(project.id) + '">' +
         (client ? "Alterar cliente" : "Vincular cliente") + '</button></section></div>' +

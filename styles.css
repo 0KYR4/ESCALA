@@ -44,8 +44,10 @@ html {
   -webkit-font-smoothing: antialiased;
 }
 
-@view-transition {
-  navigation: auto;
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
 }
 
 ::view-transition {
@@ -3584,3 +3586,252 @@ body.bday-open { overflow: hidden; }
 .motion-notice.is-leaving { animation: motion-notice-in .22s ease reverse both; }
 :root[data-motion="reduce"] .motion-notice { animation: none; }
 @keyframes motion-notice-in { from { opacity: 0; transform: translateY(12px); } }
+
+.login-shell {
+  max-width: 440px;
+  margin: 8vh auto;
+}
+
+.login-shell .step-title {
+  font-size: 32px;
+  margin: 32px 0 24px;
+}
+
+.login-shell form {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.sync-notice {
+  position: fixed;
+  z-index: 10000;
+  inset: auto 16px 16px auto;
+  max-width: min(420px, 92vw);
+  border-radius: 12px;
+  background: var(--brand-navy);
+  padding: 12px 16px;
+  color: white;
+  font-size: 14px;
+}
+
+.sync-notice button {
+  margin-left: 6px;
+}
+
+.save-error, .submit-error {
+  color: #b42318;
+  border-color: currentColor;
+}
+
+@media (max-width: 680px) {
+  .save-indicator.save-error {
+    display: block;
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    width: 100%;
+    padding: 6px 16px;
+    background: white;
+  }
+}
+.login-page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 30px 18px;
+  background-color: #f3f6f8;
+  background-image: linear-gradient(#18326708 1px, transparent 1px), linear-gradient(90deg, #18326708 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+.login-card {
+  width: min(100%, 428px);
+  padding: clamp(24px, 5vw, 42px);
+  border-radius: 24px;
+  border: 1px solid var(--divider);
+  box-shadow: 0 18px 60px #0f235e0c, 0 2px 6px #0f235e06;
+  background: var(--canvas);
+}
+.login-card .brand-logo { width: 118px; height: auto; }
+.login-card h1 {
+  margin: 34px 0 0;
+  font-size: clamp(25px, 5vw, 30px);
+  font-family: var(--font-display);
+  letter-spacing: -.03em;
+  line-height: 1.15;
+}
+.login-card form, .personal-account {
+  display: grid;
+  gap: 18px;
+  margin-top: 26px;
+}
+.login-card .field, .access-dialog .field, .personal-account .field {
+  font-size: 14px;
+  font-weight: 600;
+}
+.login-password { position: relative; }
+.login-password input { padding-right: 84px; }
+.login-password button {
+  position: absolute;
+  inset: 0 14px 0 auto;
+  border: none;
+  background: none;
+  color: var(--brand-teal);
+  cursor: pointer;
+  font: 600 13px var(--font-body);
+}
+.login-card #activate { display: block; margin: 16px auto 0; color: var(--brand-teal); }
+.login-footer {
+  display: block;
+  border-top: 1px solid var(--divider);
+  margin-top: 24px;
+  padding-top: 20px;
+  text-decoration: none;
+  color: var(--ink-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.login-footer:hover { color: var(--brand-navy); }
+.personal-account { max-width: 420px; }
+.personal-account .admin-sub { margin-top: -14px; }
+.login-page [hidden], .admin-page .field[hidden], .access-dialog [hidden],
+.admin-topnav [hidden], .key-error:empty { display: none !important; }
+.account-identity {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand-teal);
+  margin: 0 0 9px;
+  overflow-wrap: anywhere;
+}
+.access-heading, .access-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.access-heading .summary-title, .personal-account .summary-title {
+  margin: 0;
+  font-size: 21px;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.access-tools {
+  margin: 22px 0 12px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.access-tools .input { max-width: 330px; min-height: 40px; padding: 9px 14px; flex: 1; }
+.account-row {
+  display: grid;
+  grid-template-columns: 40px minmax(100px, 1fr) 104px minmax(140px, 1.45fr) 136px;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border-bottom: 1px solid var(--divider);
+}
+.account-row:last-child { border: 0; }
+.account-row .btn-secondary-sm { justify-self: end; text-decoration: none; }
+.account-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-weight: 650;
+  background: #eff3fa;
+  color: var(--brand-navy);
+}
+.account-name { font-size: 15px; overflow-wrap: anywhere; }
+.account-name div, .account-summary, .access-hint {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin: 2px 0 0;
+}
+.account-state, .access-readonly {
+  padding: 4px 10px;
+  border-radius: 20px;
+  width: fit-content;
+  color: var(--brand-teal);
+  background: #e9f6ef;
+  font-weight: 600;
+  font-size: 12px;
+}
+.account-state.inactive { color: #86430e; background: #fff2e6; }
+.access-dialog {
+  width: min(630px, calc(100vw - 28px));
+  max-width: 630px;
+  max-height: calc(100dvh - 28px);
+  overscroll-behavior: contain;
+  padding-bottom: 4px;
+}
+.access-dialog form { display: block; }
+.access-dialog .field-grid { margin-top: 16px; gap: 12px; }
+.access-dialog .input, .access-dialog .select { min-height: 42px; padding-block: 10px; }
+.access-dialog input:read-only:not([type=checkbox], [type=radio]) { background: var(--surface-soft); }
+.account-enabled { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 14px 0 20px; }
+.account-enabled input { width: 17px; height: 17px; margin: 0; accent-color: var(--brand-teal); }
+.access-info { font-size: 14px; padding: 16px; background: #eff3fa; color: var(--brand-navy); border-radius: 12px; }
+.access-dialog .summary-title { font-size: 16px; margin: 0 0 4px; }
+.access-dialog .access-hint { margin: 8px 0 12px; }
+.access-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--divider);
+  font-size: 14px;
+  font-weight: 550;
+}
+.access-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  background: var(--surface-soft);
+  border-radius: 11px;
+}
+.access-options label { cursor: pointer; position: relative; }
+.access-options input { position: absolute; opacity: 0; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.access-options span {
+  display: block;
+  text-align: center;
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 8px 10px;
+  color: #595960;
+}
+.access-options input:checked + span { color: white; background: var(--brand-teal); box-shadow: 0 1px 5px #10235b20; }
+.access-options input[value=""]:checked + span { color: var(--ink); background: white; }
+.access-options input[value="edit"]:checked + span { background: var(--brand-navy); }
+.access-options input:focus-visible + span { outline: 2px solid var(--brand-teal); outline-offset: 2px; }
+.access-dialog .modal-actions {
+  justify-content: flex-end;
+  margin-top: 14px;
+  padding-block: 10px 16px;
+  position: sticky;
+  bottom: -4px;
+  background: var(--canvas);
+  border-top: 1px solid var(--divider);
+}
+@media (max-width: 760px) {
+  .admin-topnav { flex-wrap: wrap; gap: 8px 14px; }
+  .admin-page .module-tabs { flex-wrap: wrap; }
+  .account-row { grid-template-columns: 36px 1fr auto; gap: 10px; padding: 16px 12px; }
+  .account-avatar { width: 36px; height: 36px; }
+  .account-summary { grid-column: 2 / -1; }
+  .account-row .btn-secondary-sm { grid-column: 2 / -1; justify-self: start; }
+}
+@media (max-width: 600px) {
+  .access-dialog { padding: 20px 16px 4px; }
+  .admin-page .header-inner { position: relative; }
+  .admin-page .admin-topnav { flex-basis: 100%; justify-content: space-between; }
+  .admin-page #btnLogout { position: absolute; top: 10px; right: 16px; }
+  .admin-page .module-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-page .module-tabs a { padding-inline: 3px; }
+  .access-row { flex-direction: column; align-items: stretch; }
+  .access-options span { font-size: 12px; padding: 10px 3px; }
+  .access-dialog .modal-actions { gap: 8px; }
+  .access-dialog .modal-actions button { padding-inline: 13px; }
+  .login-card .input { font-size: 16px; }
+}

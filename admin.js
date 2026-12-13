@@ -1,9 +1,39 @@
-(function (global) {
+(async function (global) {
   "use strict";
 
+  const workspace = global.EscalaWorkspace;
+  document.getElementById("btnLogout").onclick = async () => {
+    try {
+      await workspace.flush();
+      await escalaRequest("logout", "POST");
+      location.replace("/login.html");
+    } catch (error) {
+      workspace.showError(error);
+    }
+  };
+  await workspace.load();
   const S = global.EscalaStore;
   const Clients = global.EscalaClients;
   const MODULES = global.EscalaModules || [];
+
+  const settings = MODULES.find(mod => mod.id === "config");
+  if (workspace.isAdmin) {
+    const { accessSection } = await import("./modules/accounts/accounts.js");
+    settings.sections.splice(1, 0, accessSection);
+  } else {
+    settings.sections = settings.sections.filter(section => section.id !== "dados");
+    settings.description = "Suas preferências e senha de acesso.";
+  }
+  document.getElementById("navAccess").hidden = !workspace.isAdmin;
+  document.getElementById("navClients").hidden = !workspace.can("clientes");
+  document.getElementById("npClient").closest(".field").hidden = !workspace.can("clientes");
+
+  function allowed(id) {
+    if (id === "config") return true;
+    if (id === "empreendimento") return workspace.can("briefing");
+    if (id === "gantt") return workspace.can("gantt") || workspace.can("pessoal");
+    return workspace.can(id);
+  }
 
   const adminMount = document.getElementById("adminMount");
   const siteHeader = document.querySelector(".site-header");
@@ -24,21 +54,20 @@
   const btnCloseDetail = document.getElementById("btnCloseDetail");
   const toastPill = document.getElementById("toastPill");
 
-  let scheduleLoading = true;
+  let scheduleLoading = allowed("gantt") || allowed("equipe");
   const scheduleModules = { equipe: "Equipe", gantt: "Cronograma" };
   const ganttDescription = "Planejamento de prazos e carga da equipe.";
 
-  function loadScheduleModules() {
-    const tag = document.createElement("script");
-    tag.type = "module";
-    tag.src = "modules/privado/index.js?v=20261211-46";
-    tag.onload = tag.onerror = function () {
-      const waitingForSchedule = Object.hasOwn(scheduleModules, parseRoute().module);
-      scheduleLoading = false;
-      render();
-      if (waitingForSchedule && parseRoute().module !== "gantt") global.EscalaMotion.enter(adminMount);
-    };
-    document.body.appendChild(tag);
+  async function loadScheduleModules() {
+    if (!scheduleLoading) return;
+    try {
+      await import("./modules/privado/index.js");
+    } catch (error) {
+      console.error(error);
+    }
+    scheduleLoading = false;
+    const route = parseRoute().module;
+    if (!route || Object.hasOwn(scheduleModules, route) || route === "empreendimento") render();
   }
 
   let toastTimer = null;
@@ -93,12 +122,12 @@
   }
 
   function getVisibleModules() {
-    return MODULES.filter(function (mod) { return !mod.system; })
+    return MODULES.filter(function (mod) { return !mod.system && allowed(mod.id); })
       .sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
   }
 
   function findModule(id) {
-    return MODULES.find(function (mod) { return mod.id === id; });
+    return MODULES.find(function (mod) { return mod.id === id && allowed(id); });
   }
 
   function parseRoute() {
@@ -130,7 +159,7 @@
   }
 
   function renderHome() {
-    const B = global.EscalaAniversario;
+    const B = workspace.can("equipe") && global.EscalaAniversario;
     const myName = B ? B.firstName(B.mePerson()?.name) : "";
     const birthdayNote = B ? B.homeNote() : "";
     const mods = getVisibleModules();
@@ -152,12 +181,13 @@
       })
       .join("");
 
-    const placeholder =
-      '<div class="module-card is-placeholder">' +
-      '<span class="module-kicker">Em breve</span>' +
-      '<span class="module-title">Novos módulos</span>' +
-      '<span class="module-desc">Espaço reservado para as próximas ferramentas da equipe.</span>' +
-      "</div>";
+    const identity = '<p class="account-identity">' + S.esc(workspace.username) + ' · ' +
+      (workspace.isAdmin ? 'Administrador' : 'Colaborador') + '</p>';
+    if (!mods.length && !scheduleLoading) {
+      return '<section class="home-head">' + identity + '<h1 class="admin-title">Nenhum módulo liberado</h1>' +
+        '<p class="admin-sub">Peça ao administrador para liberar as áreas que você precisa usar.</p>' +
+        '<a class="btn-secondary-sm" href="#/config/conta">Minha conta</a></section>';
+    }
 
     let events = [];
     mods.forEach(function (m) {
@@ -182,13 +212,13 @@
       : '<div class="admin-empty">Nada por aqui ainda.</div>';
 
     return (
-      '<section class="home-head">' +
+      '<section class="home-head">' + identity +
       '<h1 class="admin-title">' + greeting() + (myName ? ", " + S.esc(myName) : "") + ".</h1>" +
       (birthdayNote
         ? '<p class="admin-sub home-bday-note"><span aria-hidden="true">🎂</span> ' + S.esc(birthdayNote) + "</p>"
         : '<p class="admin-sub">Escolha um módulo para começar.</p>') +
       "</section>" +
-      '<section class="module-grid">' + cards + placeholder + "</section>" +
+      '<section class="module-grid">' + cards + "</section>" +
       '<section class="home-activity">' +
       '<h2 class="section-label">Atividade recente</h2>' +
       '<div class="admin-list">' + activityHtml + "</div>" +
@@ -218,7 +248,7 @@
   function renderModule(mod, sectionId) {
     const sections = mod.sections || [];
     const section = sections.find(function (s) { return s.id === sectionId; }) || sections[0];
-    const links = sections.length > 1 ? sections.map(function (s) {
+    const links = sections.length > 1 || mod.id === "gantt" ? sections.map(function (s) {
       const active = s === section ? ' class="active" aria-current="page"' : "";
       return '<a href="#/' + S.esc(mod.id) + "/" + S.esc(s.id) + '"' + active + '>' + (s.icon || "") + S.esc(s.label) + "</a>";
     }).join("") : "";
@@ -302,7 +332,18 @@
     const navClients = document.getElementById("navClients");
     if (navClients) navClients.classList.toggle("active", route.module === "clientes");
     const navConfig = document.getElementById("navConfig");
-    if (navConfig) navConfig.classList.toggle("active", route.module === "config");
+    const accessPage = route.module === "config" && route.section === "acessos";
+    document.getElementById("navAccess").classList.toggle("active", accessPage);
+    if (navConfig) navConfig.classList.toggle("active", route.module === "config" && !accessPage);
+    const lockedSetting = route.module === "config" && ["dados", "acessos"].includes(route.section) && !workspace.isAdmin;
+    const lockedTab = scheduleActive && ["pessoal", "gantt"].includes(route.section) && !workspace.can(route.section);
+    if (route.module && (!allowed(route.module) || lockedTab || lockedSetting)) {
+      document.title = "Acesso restrito · Escala";
+      adminMount.innerHTML = '<h1 class="admin-title">Acesso restrito</h1>' +
+        '<p class="admin-sub">Esta área não foi liberada para a sua conta.</p>' +
+        '<a class="btn-secondary-sm" href="#/">Voltar ao painel</a>';
+      return;
+    }
 
     if (!route.module) {
       adminMount.innerHTML = renderHome();
@@ -336,6 +377,10 @@
       return;
     }
     adminMount.innerHTML = out.html;
+    const area = scheduleActive ? out.section?.id : route.module === "empreendimento" ? "briefing" : route.module;
+    if (workspace.can(area) && !workspace.canEdit(area)) {
+      adminMount.querySelector("h1")?.insertAdjacentHTML("afterend", '<span class="access-readonly">Somente leitura</span>');
+    }
     if (restoreScheduleFocus) adminMount.querySelector('.w-schedule-views [aria-current="page"]')?.focus({ preventScroll: true });
     document.title = (out.title || mod.title) + " · Painel Escala";
     if (out.section && typeof out.section.bind === "function") out.section.bind(adminMount, ctx);
@@ -409,7 +454,7 @@
     });
   }
   if (btnSaveNewProj) {
-    btnSaveNewProj.addEventListener("click", function () {
+    btnSaveNewProj.addEventListener("click", async function () {
       const chave = (npChave.value || "").trim().toUpperCase();
       const empreendimento = (npEmp.value || "").trim();
       if (!chave || !empreendimento) {
@@ -439,9 +484,17 @@
       };
       const list = S.getProjects();
       list.unshift(proj);
-      S.saveProjects(list);
+      btnSaveNewProj.disabled = true;
+      try {
+        await S.saveProjects(list);
+      } catch (error) {
+        npError.textContent = error.message;
+        return;
+      } finally {
+        btnSaveNewProj.disabled = false;
+      }
       newProjectModal.hidden = true;
-      copyText(S.buildClientUrl(proj), "Empreendimento criado e link copiado!");
+      copyText(S.buildClientUrl(S.findProjectByKey(chave)), "Empreendimento criado e link copiado!");
       render();
     });
   }
@@ -461,5 +514,5 @@
   loadScheduleModules();
   render();
   // Dia de aniversario: abertura especial uma vez por dia neste navegador.
-  setTimeout(function () { global.EscalaAniversario?.celebrate(); }, 500);
-})(window);
+  if (workspace.can("equipe")) setTimeout(function () { global.EscalaAniversario?.celebrate(); }, 500);
+})(window).catch(window.EscalaWorkspace.showError);

@@ -1,16 +1,6 @@
 (function (global) {
-  function storageKey(base) {
-    return 'instagantt_widget_v4_' + (base.sourceId || base.today);
-  }
-
   function load(base, { restore = false } = {}) {
-    let saved;
-    if (!restore) {
-      try {
-        saved = JSON.parse(global.localStorage.getItem(storageKey(base)));
-      } catch { /* Usa a base importada. */ }
-    }
-    const data = Array.isArray(saved?.tree) && Array.isArray(saved?.sections) ? saved : structuredClone(base);
+    const data = restore ? structuredClone(base) : global.EscalaWorkspace.read("weekly");
     reconcileTaskOwners(data);
     applyImportedProjectLinks(base, data);
     return data;
@@ -97,5 +87,45 @@
     return '?tarefa=' + encodeURIComponent(uid) + '#/gantt/gantt';
   }
 
-  global.EscalaGanttVinculos = { storageKey, load, taskName, inactiveTaskIds, ancestry, projectLink, projectUrl, taskUrl };
+  function progressOf(task) {
+    return task.done ? 100 : Math.max(0, Math.min(100, parseFloat(task.pct ?? task.prog) || 0));
+  }
+
+  function computeTreeMeta(nodes, inactive = inactiveTaskIds(nodes)) {
+    const parentsWithInactivePhases = new Set(nodes.filter(node => node.phaseInactive).map(node => node.pid));
+    nodes = nodes.filter(node => !inactive.has(node.uid));
+    const meta = {}, chMap = {};
+    nodes.forEach(n => {
+      meta[n.uid] = {
+        start: n.start||'', due: n.due||'', pct: progressOf(n),
+        leaves: 0, completedUnits: 0,
+        eh: Number(n.eh || 0), ah: Number(n.ah || 0), ec: Number(n.ec || 0), ac: Number(n.ac || 0),
+      };
+      if (n.pid) (chMap[n.pid] = chMap[n.pid]||[]).push(n);
+    });
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i], m = meta[n.uid], ch = chMap[n.uid];
+      if ((!ch || !ch.length) && parentsWithInactivePhases.has(n.uid)) {
+        Object.assign(m, { start: '', due: '', pct: 0, eh: 0, ah: 0, ec: 0, ac: 0 });
+      } else if (!ch || !ch.length) { m.leaves = 1; m.completedUnits = m.pct / 100; }
+      else {
+        let minS = '', maxD = '', sumL = 0, sumDL = 0, eh = 0, ah = 0, ec = 0, ac = 0;
+        ch.forEach(c => {
+          const cm = meta[c.uid];
+          const start = cm.start || cm.due;
+          const due = cm.due || cm.start;
+          if (start && (!minS || start < minS)) minS = start;
+          if (due && (!maxD || due > maxD)) maxD = due;
+          sumL += cm.leaves; sumDL += cm.completedUnits;
+          eh += cm.eh; ah += cm.ah; ec += cm.ec; ac += cm.ac;
+        });
+        m.start = minS; m.due = maxD; m.leaves = sumL; m.completedUnits = sumDL;
+        m.eh = eh || Number(n.eh || 0); m.ah = ah || Number(n.ah || 0);
+        m.ec = ec || Number(n.ec || 0); m.ac = ac || Number(n.ac || 0);
+        m.pct = n._edited ? (sumL ? Math.round((sumDL/sumL)*100) : 0) : (n.origPct ?? n.pct ?? 0);
+      }
+    }
+    return meta;
+  }
+  global.EscalaGanttVinculos = { progressOf, computeTreeMeta, load, taskName, inactiveTaskIds, ancestry, projectLink, projectUrl, taskUrl };
 })(window);

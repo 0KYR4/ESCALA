@@ -1,10 +1,12 @@
+const editable = window.EscalaWorkspace.canEdit("gantt");
+const canAssign = editable && window.EscalaWorkspace.can("equipe");
 const taskPanel = document.getElementById('wlTaskPanel');
 const teamPicker = document.getElementById('wTeamPicker');
 const ganttControls = document.querySelector('.w-sticky-controls');
 let pinnedHead;
 let pinnedCalendar;
 const ganttLinks = window.EscalaGanttVinculos;
-const STORAGE_KEY = ganttLinks.storageKey(BASE_DATA);
+const { progressOf, computeTreeMeta } = ganttLinks;
 const COLS_KEY = 'instagantt_widget_cols_v3';
 const VIS_COLS_KEY = 'instagantt_widget_vis_cols_v1';
 const WL_WIDTH_KEY = 'instagantt_widget_wl_w_v1';
@@ -231,6 +233,7 @@ function assignIds(d) {
   const importedNames = [...(d.tree || []).map(task => task.person), ...(d.sections || []).flatMap(section => section.items.map(task => task.person))];
   const people = new Set(team.include(importedNames).map(person => person.id));
   const norm = (o, pfx) => {
+    if (!o.ch) o.pct = progressOf(o);
     if (!o.uid) o.uid = pfx + (seq++);
     if (!Array.isArray(o.deps)) o.deps = [];
     if (!Array.isArray(o.tags)) o.tags = [];
@@ -252,7 +255,9 @@ function assignIds(d) {
 function loadState() {
   return assignIds(ganttLinks.load(BASE_DATA));
 }
-function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); } catch {} }
+function saveState() {
+  return window.EscalaWorkspace.save({ weekly: DATA });
+}
 function pushUndo() {
   undoStack.push(JSON.stringify(DATA));
   if (undoStack.length > 30) undoStack.shift();
@@ -266,9 +271,10 @@ function undo() {
   if (taskPanel.open) updateTaskPanel(true);
 }
 async function resetEdits() {
+  if (!window.EscalaWorkspace.isAdmin) return;
   const confirmed = await window.EscalaDialogs.confirm(
     'Restaurar o Gantt semanal?',
-    'As edições locais serão substituídas pelos dados originais desta semana.',
+    'As edições de toda a equipe serão substituídas pelos dados originais desta semana.',
     'Restaurar Gantt'
   );
   if (!confirmed) return;
@@ -320,6 +326,17 @@ function findItem(uid) {
   }
   return null;
 }
+function toggleCompletion(task) {
+  pushUndo();
+  task.done = !task.done;
+  task.comp_at = task.done ? DATA.today : '';
+  task.pct = task.done ? 100 : 0;
+  task.prog = task.pct + '%';
+  syncPeer(task);
+  saveState();
+  render();
+}
+
 function syncPeer(src) {
   const uid = src.uid;
   const apply = (dst) => {
@@ -332,7 +349,8 @@ function syncPeer(src) {
     dst.pu = src.pu || ''; dst.risk = src.risk || '';
     dst.tags = Array.isArray(src.tags) ? [...src.tags] : [];
     dst.deps = Array.isArray(src.deps) ? [...src.deps] : [];
-    if ('pct' in dst) dst.pct = src.done ? 100 : 0;
+    dst.pct = progressOf(src);
+    dst.prog = dst.pct + '%';
   };
   (DATA.tree || []).forEach(n => { if (n !== src && n.uid === uid) { apply(n); n._edited = true; } });
   DATA.sections.forEach(s => s.items.forEach(it => { if (it !== src && it.uid === uid) apply(it); }));
@@ -343,7 +361,7 @@ function syncPeer(src) {
 
 function canEditTaskDates(item) {
   const node = (DATA.tree || []).find(task => task.uid === item.uid);
-  return !item.locked && !node?.locked && !item.ch && !node?.ch;
+  return editable && !item.locked && !node?.locked && !item.ch && !node?.ch;
 }
 
 function patchTaskCopies(uid, changes) {
@@ -358,14 +376,14 @@ function saveTaskDates(item, start, due) {
   if (item.start === start && item.due === due) return true;
   pushUndo();
   patchTaskCopies(item.uid, { start, due });
-  saveState();
+  const saving = saveState();
   render();
   const dates = taskPanel.querySelector('#wlTaskDates');
   if (taskDetailsUid === item.uid && taskPanel.open) {
     dates.elements.start.value = start;
     dates.elements.due.value = due;
   }
-  return true;
+  return saving;
 }
 
 function showEditFeedback(message) {
@@ -734,7 +752,7 @@ function workloadTaskInfo(entry, treeByUid) {
     path: path.length ? path : segments,
     status: entry.isAbs ? 'absence' : itemStatus(item),
     dates: fmtSpan(item.start || item.comp_at, item.due || item.comp_at),
-    progress: item.done ? 100 : Math.max(0, Math.min(100, parseFloat(item.pct ?? item.prog) || 0))
+    progress: progressOf(item)
   };
 }
 
@@ -871,7 +889,7 @@ function updateTaskPanel(loadNote = false) {
   const ownerLabel = person === '—' ? 'Sem responsável' : person;
   taskPanel.querySelector('#wlTaskOwner').textContent = ownerLabel;
   taskPanel.querySelector('#wlTaskOwner').title = ownerLabel;
-  taskPanel.querySelector('#wlTaskOwnerButton').disabled = Boolean(item.ch);
+  taskPanel.querySelector('#wlTaskOwnerButton').disabled = !canAssign || Boolean(item.ch);
   taskPanel.querySelector('#wlTaskAvatar').textContent = person === '—' || person === 'Sem responsável' ? '—' : wlInitials(person);
   const tags = taskPanel.querySelector('#wlTaskTags');
   tags.hidden = !item.tags?.length;
@@ -889,7 +907,7 @@ function updateTaskPanel(loadNote = false) {
   dateValue.textContent = item.start || item.due ? fmtCompactSpan(item.start, item.due) : 'Sem datas';
   dateValue.title = item.start || item.due ? fmtSpan(item.start, item.due) : '';
   const dateHint = datesSummary.querySelector('.wl-task-date-hint');
-  dateHint.hidden = datesEditable;
+  dateHint.hidden = datesEditable || !editable;
   dateHint.textContent = item.ch ? 'Das subtarefas' : 'Travadas';
   dateHint.title = item.ch ? 'Datas herdadas das subtarefas' : 'Datas travadas';
   if (loadNote && datesEditable) {
@@ -903,7 +921,7 @@ function updateTaskPanel(loadNote = false) {
   const addsTask = Boolean(project && !listsPhases && (linkedTask.pid === link.root?.uid || link.root?.uid === item.uid));
   const add = panel.querySelector('#wlTaskShowAdd');
   const addInput = panel.querySelector('#wlTaskAdd').elements.title;
-  add.hidden = entry.isAbs;
+  add.hidden = !editable || entry.isAbs;
   add.dataset.kind = listsPhases ? 'phase' : addsTask ? 'task' : 'checklist';
   add.textContent = listsPhases ? '+ Fase' : addsTask ? '+ Tarefa' : '+ Adicionar';
   addInput.placeholder = listsPhases ? 'Nome da nova fase' : addsTask ? 'Nome da nova tarefa' : 'Nova subtarefa';
@@ -952,7 +970,7 @@ function renderTaskChecklist(tree, uid, editItem, rollups, phases) {
     checkbox.type = 'checkbox';
     checkbox.className = 'gantt-task-check';
     checkbox.checked = row.done;
-    checkbox.disabled = Boolean(row.node?.ch);
+    checkbox.disabled = !editable || Boolean(row.node?.ch);
     checkbox.dataset.late = String(Boolean(row.node && itemStatus(row.node) === 'late'));
     if (phases && row.node && viewScope === 'tree') {
       const content = document.createElement('div');
@@ -995,6 +1013,7 @@ function renderTaskChecklist(tree, uid, editItem, rollups, phases) {
 }
 
 function makePhaseAction(parentUid, row, activate) {
+  if (!editable) return document.createDocumentFragment();
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'wl-phase-action';
@@ -1193,6 +1212,7 @@ function treePlacement(uid) {
 }
 
 function openTreeMenu(event, uid) {
+  if (!editable) return;
   const placement = treePlacement(uid);
   if (!placement) return;
   event.preventDefault();
@@ -1414,12 +1434,16 @@ function renderWorkload(root, groups, days, minD, totalW, hdrR, gridTpl, todayLi
           bar.innerHTML = `<span class="wl-bar-prog" style="width:${task.progress}%"></span>`
             + `<span class="wl-bar-txt">${escHtml(label)}</span>`
             + `<span class="wl-bar-act"><button class="wl-bar-btn" aria-label="${it.done ? 'Reabrir tarefa' : 'Concluir tarefa'}">${it.done ? '↺' : '✓'}</button><button class="wl-bar-btn" aria-label="Editar horas estimadas" ${entry.isAbs ? 'hidden' : ''}>⏱</button><button class="wl-bar-btn wrench-btn" aria-label="Opções da tarefa">🔧</button></span>`;
+          if (!editable) {
+            bar.querySelector('.wl-bar-act').remove();
+            rp.appendChild(bar);
+            return;
+          }
           const [bDone, bHe, bWrench] = bar.querySelectorAll('.wl-bar-btn');
           bDone.onpointerdown = (ev) => ev.stopPropagation();
           bDone.onclick = (ev) => {
-            ev.stopPropagation(); pushUndo();
-            it.done = !it.done; it.comp_at = it.done ? DATA.today : '';
-            syncPeer(it); saveState(); render();
+            ev.stopPropagation();
+            toggleCompletion(it);
           };
           bHe.onpointerdown = (ev) => ev.stopPropagation();
           bHe.onclick = (ev) => {
@@ -1476,42 +1500,6 @@ function renderWorkload(root, groups, days, minD, totalW, hdrR, gridTpl, todayLi
     root.appendChild(group);
   });
 }
-function computeTreeMeta(nodes, inactive = ganttLinks.inactiveTaskIds(nodes)) {
-  const parentsWithInactivePhases = new Set(nodes.filter(node => node.phaseInactive).map(node => node.pid));
-  nodes = nodes.filter(node => !inactive.has(node.uid));
-  const meta = {}, chMap = {};
-  nodes.forEach(n => {
-    meta[n.uid] = {
-      start: n.start||'', due: n.due||'', pct: n.done ? 100 : (n.pct||0),
-      leaves: 0, doneLeaves: 0,
-      eh: Number(n.eh || 0), ah: Number(n.ah || 0), ec: Number(n.ec || 0), ac: Number(n.ac || 0),
-    };
-    if (n.pid) (chMap[n.pid] = chMap[n.pid]||[]).push(n);
-  });
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    const n = nodes[i], m = meta[n.uid], ch = chMap[n.uid];
-    if ((!ch || !ch.length) && parentsWithInactivePhases.has(n.uid)) {
-      Object.assign(m, { start: '', due: '', pct: 0, eh: 0, ah: 0, ec: 0, ac: 0 });
-    } else if (!ch || !ch.length) { m.leaves = 1; m.doneLeaves = n.done ? 1 : 0; m.pct = n.done ? 100 : (n.pct||0); }
-    else {
-      let minS = '', maxD = '', sumL = 0, sumDL = 0, eh = 0, ah = 0, ec = 0, ac = 0;
-      ch.forEach(c => {
-        const cm = meta[c.uid];
-        const start = cm.start || cm.due;
-        const due = cm.due || cm.start;
-        if (start && (!minS || start < minS)) minS = start;
-        if (due && (!maxD || due > maxD)) maxD = due;
-        sumL += cm.leaves; sumDL += cm.doneLeaves;
-        eh += cm.eh; ah += cm.ah; ec += cm.ec; ac += cm.ac;
-      });
-      m.start = minS; m.due = maxD; m.leaves = sumL; m.doneLeaves = sumDL;
-      m.eh = eh || Number(n.eh || 0); m.ah = ah || Number(n.ah || 0);
-      m.ec = ec || Number(n.ec || 0); m.ac = ac || Number(n.ac || 0);
-      m.pct = n._edited ? (sumL ? Math.round((sumDL/sumL)*100) : 0) : (n.origPct ?? n.pct ?? 0);
-    }
-  }
-  return meta;
-}
 function calcCalendarDays(s, d) {
   const ds = parseYMD(s), dd = parseYMD(d);
   if (!ds || !dd) return '-';
@@ -1554,7 +1542,7 @@ function startInlineEdit(cell, obj, field, type) {
       if (field === 'pct') {
         patchTaskCopies(obj.uid, { pct: value, prog: `${value}%`, done: value === 100, comp_at: value === 100 ? obj.comp_at || DATA.today : '' });
         const byId = new Map((DATA.tree || []).map(node => [node.uid, node]));
-        for (let parent = byId.get(obj.pid); parent; parent = byId.get(parent.pid)) parent._edited = true;
+        for (let parent = byId.get(byId.get(obj.uid)?.pid); parent; parent = byId.get(parent.pid)) parent._edited = true;
       } else {
         patchTaskCopies(obj.uid, { [field]: field === 'tags' ? value.split(',').map(tag => tag.trim()).filter(Boolean) : value });
       }
@@ -1614,6 +1602,7 @@ function openTeamPicker(anchor, item) {
 }
 
 function makeGridEditable(cell, label, activate) {
+  if (!editable) return;
   cell.classList.add('w-edit-cell');
   cell.tabIndex = 0;
   cell.setAttribute('role', 'button');
@@ -1645,7 +1634,7 @@ function appendExtraCells(lp, obj, effStart, effDue, pctVal, st, isSummary, meta
       owner.textContent = obj.person ? ownerLabel(obj.person, colWidths.resp || c.w) : (isSummary ? '' : '—');
       el.appendChild(owner);
       el.title = obj.person || '';
-      if (!isSummary) makeGridEditable(el, 'Editar responsável', () => openTeamPicker(el, obj));
+      if (canAssign && !isSummary) makeGridEditable(el, 'Editar responsável', () => openTeamPicker(el, obj));
     } else if (c.key === 'start') {
       el.className = 'px-1 text-center text-[11px] tabular-nums';
       el.style.color = 'var(--w-muted)';
@@ -1677,7 +1666,7 @@ function appendExtraCells(lp, obj, effStart, effDue, pctVal, st, isSummary, meta
       el.style.color = 'var(--w-muted)';
       const cur = obj[c.key] || '';
       el.innerHTML = cur ? `<span class="w-badge-mini" style="${lvlStyles[cur] || 'background:#f1f5f9;color:#475569;'}">${escHtml(cur)}</span>` : '<span style="opacity:0.45">-</span>';
-      if (!isSummary) {
+      if (editable && !isSummary) {
         el.style.cursor = 'pointer'; el.title = 'Clique para alternar';
         el.onclick = (ev) => {
           ev.stopPropagation(); pushUndo();
@@ -1707,7 +1696,7 @@ function appendExtraCells(lp, obj, effStart, effDue, pctVal, st, isSummary, meta
       const names = deps.map(id => nameByUidMap[id] || id);
       el.textContent = deps.length ? `${deps.length} (${names[0]})` : '-';
       el.title = names.join(' | ');
-      if (!isSummary) { el.classList.add('w-edit-cell'); el.onclick = (ev) => { ev.stopPropagation(); startLinkMode(obj.uid); }; }
+      if (editable && !isSummary) { el.classList.add('w-edit-cell'); el.onclick = (ev) => { ev.stopPropagation(); startLinkMode(obj.uid); }; }
     }
     lp.appendChild(el);
   });
@@ -1720,7 +1709,7 @@ function pctBadge(pct, st, isLeaf) {
   return `<span class="pct-pill st-pill" style="${txtStyle}"><span class="pct-fill" style="width:${pct}%;background:${fillBg}"></span><span class="pct-txt">${pct}%</span></span>`;
 }
 function taskCheckMarkup(task, status, name) {
-  return `<button type="button" class="chk-btn gantt-task-check" aria-pressed="${Boolean(task.done)}"
+  return `<button type="button" class="chk-btn gantt-task-check" ${editable ? "" : "disabled"} aria-pressed="${Boolean(task.done)}"
     aria-label="Conclusão de ${escHtml(name)}" data-late="${status === 'late'}"></button>`;
 }
 function buildBarCell(r, it, lbl, days, minD, gridTpl, todayLine, barRects, isSum, pctVal) {
@@ -1764,12 +1753,12 @@ function buildBarCell(r, it, lbl, days, minD, gridTpl, todayLine, barRects, isSu
           if (!bar.dataset.dragged && !ev.target.closest('.g-bar-handle')) openTaskPanel(it.uid);
         };
       }
-      if (!it.locked && !it.milestone && eDate >= minD) {
+      if (editable && !it.locked && !it.milestone && eDate >= minD) {
         const hl = document.createElement('div'); hl.className = 'g-bar-handle left'; hl.onpointerdown = ev => startDrag(ev, it, 'left', minD);
         const hr = document.createElement('div'); hr.className = 'g-bar-handle right'; hr.onpointerdown = ev => startDrag(ev, it, 'right', minD);
         bar.appendChild(hl); bar.appendChild(hr);
       }
-      bar.onpointerdown = (ev) => {
+      if (editable) bar.onpointerdown = (ev) => {
         if (ev.target.classList.contains('g-bar-handle')) return;
         if (ev.button !== 0) return;
         delete bar.dataset.dragged;
@@ -1784,15 +1773,15 @@ function buildBarCell(r, it, lbl, days, minD, gridTpl, todayLine, barRects, isSu
       const ext = document.createElement('span'); ext.style.left = (bR + 8)+'px'; ext.style.color = 'var(--w-muted)';
       ext.className = 'bar-ext-lbl shiftable absolute text-[11px] whitespace-nowrap z-10 pointer-events-none'; ext.textContent = lbl; r.appendChild(ext);
       const dot = document.createElement('div'); dot.className = 'conn-dot'; dot.title = 'Conectar dependência';
-      dot.style.left = Math.max(2, bL - 13) + 'px'; dot.onclick = (ev) => { ev.stopPropagation(); startLinkMode(it.uid); }; r.appendChild(dot);
+      dot.style.left = Math.max(2, bL - 13) + 'px'; dot.onclick = (ev) => { ev.stopPropagation(); startLinkMode(it.uid); }; if (editable) r.appendChild(dot);
     }
-  } else if (!isSum) {
+  } else if (editable && !isSum) {
     const chip = document.createElement('span'); chip.style.left = '8px'; chip.style.color = 'var(--w-muted)'; chip.style.borderColor = 'var(--w-border)';
     chip.className = 'absolute text-[11px] border border-dashed rounded px-1.5 py-0.5 cursor-pointer z-10'; chip.textContent = '+ Agendar';
     chip.onclick = (ev) => { ev.stopPropagation(); saveTaskDates(it, DATA.today, DATA.today); };
     r.appendChild(chip); bR = 72;
   }
-  if (!isSum) {
+  if (editable && !isSum) {
     const tools = document.createElement('div'); tools.className = 'g-bar-tools'; tools.style.left = (bR + 4) + 'px';
     const wb = document.createElement('button'); wb.className = 'wrench-btn w-ctrl px-1 py-0 rounded border text-[11px] cursor-pointer';
     wb.textContent = '🔧'; wb.title = 'Opções da tarefa'; wb.onclick = (ev) => { ev.stopPropagation(); openMenu(wb, it.uid); };
@@ -2149,7 +2138,7 @@ function render() {
           root.querySelector(`.w-node-slot:has(+ .w-tree-task[data-task="${CSS.escape(n.uid)}"]) .w-tree-tog`)?.focus({ preventScroll: true });
         };
       } else {
-        tg = (ev) => { ev.stopPropagation(); pushUndo(); n.done = !n.done; n.comp_at = n.done ? DATA.today : ''; n.pct = n.done ? 100 : 0; syncPeer(n); saveState(); render(); };
+        tg = (ev) => { ev.stopPropagation(); toggleCompletion(n); };
         l.querySelector('.chk-btn').onclick = tg;
       }
       appendExtraCells(l, n, effS, effD, pctV, st, n.ch, m);
@@ -2163,8 +2152,8 @@ function render() {
     filtered.forEach(sec => {
       const gRow = document.createElement('div');
       gRow.className = 'w-group-row flex items-stretch border-b font-semibold cursor-pointer';
-      const isCol = collapsed.has(sec.person), secDone = sec.items.filter(i => i.done).length;
-      const secPct = sec.items.length ? Math.round((secDone / sec.items.length) * 100) : 0;
+      const isCol = collapsed.has(sec.person);
+      const secPct = sec.items.length ? Math.round(sec.items.reduce((sum, item) => sum + progressOf(item), 0) / sec.items.length) : 0;
       gRow.dataset.group = sec.person;
       gRow.onclick = () => animateTree(() => { if (collapsed.has(sec.person)) collapsed.delete(sec.person); else collapsed.add(sec.person); render(); });
       const gL = document.createElement('div');
@@ -2185,7 +2174,7 @@ function render() {
       if (isCol) return;
 
       sec.items.forEach(it => {
-        const st = itemStatus(it), pctV = it.done ? 100 : 0;
+        const st = itemStatus(it), pctV = progressOf(it);
         const row = document.createElement('div'); row.className = 'g-row w-task-row flex items-stretch border-b';
         row.dataset.group = sec.person + '|' + (it.uid || it.id || it.label);
         const l = document.createElement('div');
@@ -2195,7 +2184,7 @@ function render() {
             ${taskCheckMarkup(it, st, it.label)}
             <span class="truncate">${escHtml(it.label)}${it.locked ? ' 🔒' : ''}</span>
           </div>`;
-        const tog = (ev) => { ev.stopPropagation(); pushUndo(); it.done = !it.done; it.comp_at = it.done ? DATA.today : ''; syncPeer(it); saveState(); render(); };
+        const tog = (ev) => { ev.stopPropagation(); toggleCompletion(it); };
         l.querySelector('.chk-btn').onclick = tog;
         appendExtraCells(l, it, it.start, it.due, pctV, st, false, null);
         const r = document.createElement('div'); r.className = 'gantt-timeline relative shrink-0 h-7 flex items-center'; r.style.width = totalW + 'px';
@@ -2302,6 +2291,8 @@ function mountGanttHeader(frame) {
 
 (function init() {
   const frame = window.frameElement;
+  teamPicker.querySelector('#wTeamLink').hidden = !window.EscalaWorkspace.can('equipe');
+  if (!window.EscalaWorkspace.isAdmin) document.querySelector('[onclick="resetEdits()"]').remove();
   if (frame) {
     mountGanttHeader(frame);
     const teamLink = teamPicker.querySelector('#wTeamLink');
@@ -2377,6 +2368,7 @@ function mountGanttHeader(frame) {
   taskPanel.querySelector('#wlTaskClose').onclick = () => panel.close();
   taskPanel.querySelector('#wlTaskLocate').onclick = locateGanttTask;
   const renameButton = taskPanel.querySelector('#wlTaskRename');
+  renameButton.disabled = !editable;
   const renameForm = taskPanel.querySelector('#wlTaskRenameForm');
   const finishRename = () => {
     setTaskRenameMode(false);
@@ -2410,15 +2402,21 @@ function mountGanttHeader(frame) {
     if (open) addForm.elements.title.focus();
   };
   datesForm.oninput = () => { datesFeedback.textContent = ''; };
-  const commitPanelDates = () => {
+  const commitPanelDates = async () => {
     const selected = getPanelTask(taskDetailsUid);
     if (!selected || !canEditTaskDates(selected.entry.ref)) return;
     const start = datesForm.elements.start.value;
     const due = datesForm.elements.due.value;
     if (start === (selected.editItem.start || '') && due === (selected.editItem.due || '')) return;
-    const saved = saveTaskDates(selected.editItem, start, due);
-    datesFeedback.dataset.error = String(!saved);
-    datesFeedback.textContent = saved ? 'Datas salvas' : 'O prazo deve ser igual ou posterior ao início.';
+    datesFeedback.textContent = 'Salvando datas…';
+    try {
+      const valid = await saveTaskDates(selected.editItem, start, due) !== false;
+      datesFeedback.dataset.error = String(!valid);
+      datesFeedback.textContent = valid ? 'Datas salvas' : 'O prazo deve ser igual ou posterior ao início.';
+    } catch (error) {
+      datesFeedback.dataset.error = 'true';
+      datesFeedback.textContent = error.message;
+    }
   };
   datesForm.addEventListener('focusout', event => { if (!datesForm.contains(event.relatedTarget)) commitPanelDates(); });
   datesForm.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); commitPanelDates(); } };
@@ -2473,7 +2471,9 @@ function mountGanttHeader(frame) {
   addForm.onsubmit = event => { event.preventDefault(); commitSubtask(); };
   addForm.elements.title.onblur = commitSubtask;
   const noteInput = taskPanel.querySelector('#wlTaskNote').elements.note;
+  noteInput.readOnly = !editable;
   noteInput.onblur = () => {
+    if (!editable) return;
     const item = getPanelTask(taskDetailsUid)?.editItem;
     if (!item) return;
     const note = noteInput.value.trim();

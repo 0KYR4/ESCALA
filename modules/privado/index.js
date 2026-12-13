@@ -1,11 +1,13 @@
 /* Cronograma, equipe e vínculos com a carteira de empreendimentos. */
-import "./gantt.js?v=20261211-43";
-import "./equipe-dados.js?v=20261211-1";
-import "./gantt-dados.js";
-import "./gantt-vinculos.js?v=20261211-14";
-import "./gantt-cadastro.js?v=20261211";
-import "./equipe.js?v=20261211-18";
-import "./empreendimento-cronograma.js?v=20261211-15";
+const workspace = window.EscalaWorkspace;
+if (workspace.can("gantt") || workspace.can("pessoal")) await import("./gantt.js");
+if (workspace.can("gantt") || workspace.can("equipe")) await import("./equipe-dados.js");
+if (workspace.can("gantt")) {
+  await import("./gantt-dados.js");
+  await import("./gantt-vinculos.js");
+  if (workspace.can("briefing")) await import("./empreendimento-cronograma.js");
+}
+if (workspace.can("equipe")) await import("./equipe.js");
 
 const css = document.createElement("link");
 css.rel = "stylesheet";

@@ -4,17 +4,16 @@
   const S = global.EscalaStore;
 
   function renderSettings() {
-    return (
-      '<div class="editorial-callout">' +
-      '<div class="callout-kicker">Onde ficam os dados</div>' +
-      '<p class="callout-quote">Nesta prévia, tudo fica salvo neste navegador. Para juntar respostas de vários computadores, use <strong>Importar .JSON</strong> em Briefing Elétrico. Quando o banco em nuvem for ligado, esta etapa deixa de ser necessária.</p>' +
-      "</div>" +
+    if (!global.EscalaWorkspace.isAdmin) {
+      return '<p class="admin-sub">Os dados ficam no servidor da equipe. Solicite um backup ao administrador.</p>';
+    }
+    return '<p class="admin-sub">O backup inclui clientes, obras, fichas, arquivos, equipe e os dois cronogramas.</p>' +
       '<div class="export-actions">' +
-      '<button type="button" class="btn-primary" id="btnExportBackup">Exportar backup completo (.json)</button>' +
-      '<label class="btn-secondary file-btn-wrap">Restaurar backup (.json)<input type="file" id="importBackupInput" accept=".json,application/json" /></label>' +
-      '<button type="button" class="btn-secondary" id="btnRestoreDemos">Restaurar exemplos de demonstração</button>' +
-      "</div>"
-    );
+      '<button type="button" class="btn-primary" id="btnExportBackup">Exportar backup completo (.zip)</button>' +
+      '<label class="btn-secondary file-btn-wrap">Restaurar backup<input type="file" id="importBackupInput" accept=".zip,.json" /></label>' +
+      '<button type="button" class="btn-secondary" id="btnRestoreDemos">Adicionar obra de exemplo</button>' +
+      '<a class="btn-secondary" href="migrar.html">Recuperar dados antigos deste navegador</a>' +
+      '</div><p role="status" id="backupStatus"></p>';
   }
 
   // Aparencia: escolha da fonte do site (ver core/fonte.js). Cada opcao mostra uma amostra na propria fonte.
@@ -29,7 +28,7 @@
         '<span class="font-option-text"><span class="font-option-name" style="font-family:' + S.esc(family) + '">' + S.esc(o.label) + '</span>' +
         '<span class="font-option-note">' + S.esc(o.note) + '</span></span></button>';
     }).join("");
-    const B = global.EscalaAniversario;
+    const B = global.EscalaWorkspace.can("equipe") && global.EscalaAniversario;
     const meId = B ? B.me() : "";
     const people = B ? B.people().slice().sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); }) : [];
     const who = B ? '<section class="font-settings me-settings"><h2 class="summary-title">Você</h2>' +
@@ -57,7 +56,7 @@
   }
 
   function bindAppearance(mount, ctx) {
-    const B = global.EscalaAniversario;
+    const B = global.EscalaWorkspace.can("equipe") && global.EscalaAniversario;
     const meSelect = mount.querySelector("#meSelect");
     if (B && meSelect) {
       meSelect.addEventListener("change", function () {
@@ -99,41 +98,86 @@
   }
 
   function bindSettings(mount, ctx) {
-    const btnExportBackup = document.getElementById("btnExportBackup");
-    if (btnExportBackup) {
-      btnExportBackup.addEventListener("click", function () {
-        ctx.downloadJson(S.exportFullBackup(), "escala-briefings-backup.json");
-      });
-    }
+    const workspace = global.EscalaWorkspace;
+    if (!workspace.isAdmin) return;
+    const status = mount.querySelector("#backupStatus");
+    const input = mount.querySelector("#importBackupInput");
+    mount.querySelector("#btnExportBackup").onclick = async () => {
+      await workspace.flush();
+      location.href = "/api/backup";
+    };
 
-    const importBackupInput = document.getElementById("importBackupInput");
-    if (importBackupInput) {
-      importBackupInput.addEventListener("change", function () {
-        const file = importBackupInput.files && importBackupInput.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = function () {
-          try {
-            const parsed = JSON.parse(String(reader.result || "{}"));
-            if (!S.importFullBackup(parsed)) throw new Error("Inválido");
-            ctx.toast("Backup restaurado!");
-            ctx.render();
-          } catch (_) {
-            ctx.toast("Arquivo de backup inválido.");
-          }
-        };
-        reader.readAsText(file);
-      });
-    }
-
-    const btnRestoreDemos = document.getElementById("btnRestoreDemos");
-    if (btnRestoreDemos) {
-      btnRestoreDemos.addEventListener("click", function () {
-        S.restoreDemos();
-        ctx.toast("Exemplos restaurados.");
+    input.onchange = async () => {
+      const file = input.files[0];
+      input.value = "";
+      if (!file) return;
+      const legacy = file.name.toLowerCase().endsWith(".json");
+      const message = legacy
+        ? "O JSON substituirá cada lista incluída no arquivo, inclusive se estiver vazia. Exporte o backup atual antes de continuar."
+        : "O ZIP substituirá os dados e anexos de toda a equipe. Exporte o backup atual antes de continuar.";
+      if (!await global.EscalaDialogs.confirm("Restaurar backup?", message, "Restaurar")) return;
+      input.disabled = true;
+      try {
+        await workspace.flush();
+        const data = new FormData();
+        data.append("backup", file);
+        data.append("versions", JSON.stringify(workspace.versions));
+        await escalaRequest("backup", "POST", data);
+        await workspace.load();
         ctx.render();
-      });
-    }
+        ctx.toast("Backup restaurado!");
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        input.disabled = false;
+      }
+    };
+
+    mount.querySelector("#btnRestoreDemos").onclick = async () => {
+      if (!await global.EscalaDialogs.confirm("Adicionar exemplo?", "Uma obra de demonstração será acrescentada à lista da equipe.", "Adicionar")) return;
+      try {
+        const result = await escalaRequest("examples", "POST");
+        await workspace.load();
+        ctx.toast(result.duplicate ? "O exemplo já existe." : "Exemplo adicionado.");
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    };
+  }
+
+  function renderAccount() {
+    const workspace = global.EscalaWorkspace;
+    return '<form class="personal-account" id="passwordForm">' +
+      '<h2 class="summary-title">' + S.esc(workspace.username) + '</h2>' +
+      '<p class="admin-sub">' + (workspace.isAdmin ? "Administrador" : "Colaborador") + '</p>' +
+      '<label class="field">Senha atual<input class="input" type="password" name="current" autocomplete="current-password" required></label>' +
+      '<label class="field">Nova senha<input class="input" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" placeholder="Mínimo de 12 caracteres" required></label>' +
+      '<label class="field">Confirmar nova senha<input class="input" type="password" name="confirmation" autocomplete="new-password" required></label>' +
+      '<p class="access-hint">Ao trocar a senha, você sairá de todos os dispositivos.</p>' +
+      '<p class="key-error" role="alert"></p><button class="btn-primary btn-compact" type="submit">Alterar senha</button></form>';
+  }
+
+  function bindAccount(mount) {
+    const form = mount.querySelector("#passwordForm");
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const { current, password, confirmation } = Object.fromEntries(new FormData(form));
+      const submit = form.querySelector("button");
+      const error = form.querySelector("[role=alert]");
+      if (password !== confirmation) {
+        error.textContent = "As senhas não conferem.";
+        return;
+      }
+      submit.disabled = true;
+      try {
+        await global.EscalaWorkspace.flush();
+        await escalaRequest("password", "POST", { current, password });
+        location.replace("/login.html");
+      } catch (failure) {
+        error.textContent = failure.message;
+        submit.disabled = false;
+      }
+    };
   }
 
   global.EscalaModules = global.EscalaModules || [];
@@ -142,9 +186,10 @@
     system: true,
     title: "Configurações",
     kicker: "Sistema",
-    description: "Aparência, backup, restauração e dados de demonstração.",
+    description: "Gerencie os acessos da equipe, sua conta e os dados do sistema.",
     sections: [
       { id: "aparencia", label: "Aparência", render: renderAppearance, bind: bindAppearance },
+      { id: "conta", label: "Minha conta", render: renderAccount, bind: bindAccount },
       { id: "dados", label: "Dados e backup", render: renderSettings, bind: bindSettings }
     ]
   });

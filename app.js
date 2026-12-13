@@ -1,11 +1,25 @@
-(function () {
+(async function () {
   "use strict";
 
-  const STORAGE_KEY = "escala_briefing_eletrico_v1";
-  const SPLASH_SESSION_KEY = "escala_briefing_splash_seen_v1";
-  const S = window.EscalaStore;
-
-  let submitConfirmedMsg = "";
+  const S = window.EscalaBriefing;
+  const esc = S.esc;
+  const {
+    OPCOES_FASES, temFases, renderDropdown, renderPorteFields, renderCaracteristicas,
+    renderChoiceCards, renderSegmented, equipmentCount, renderEquipmentControls,
+    renderEquipList, renderSystemPoints
+  } = window.EscalaFormControls;
+  const drafts = window.EscalaDrafts;
+  const offline = document.documentElement.hasAttribute("data-offline");
+  let submitMessage = "";
+  let submitFailed = false;
+  let sending = false;
+  let saveOrder = 0;
+  let saveFailed = false;
+  let draftKey = "free";
+  let invitation = "";
+  let cepRequest = 0;
+  let keyInputError = "";
+  let activeCandidate = null;
 
   const BUILTIN_KEYS = {
     "ESC-DEMO": {
@@ -16,12 +30,24 @@
     }
   };
 
-  function encodeKeyPayload(obj) {
-    return S.encodeKeyPayload(obj);
+  async function resolveInvite(value) {
+    const raw = value.trim();
+    if (Object.hasOwn(BUILTIN_KEYS, raw.toUpperCase())) return BUILTIN_KEYS[raw.toUpperCase()];
+    const link = new URL(raw, location.origin);
+    const code = new URLSearchParams(link.hash.slice(1)).get("convite") || link.searchParams.get("k") || raw;
+    if (/^ESC-\d{4}-\d+$/i.test(code)) return { chave: code.toUpperCase(), manual: true };
+    const decoded = S.decodeKeyPayload(code);
+    if (decoded) return { ...decoded, legacyCode: code };
+    if (offline) throw new Error("Solicite à equipe o link do servidor para abrir um convite.");
+    if (code.length < 32) throw new Error("Cole o link completo ou o código de convite recebido da equipe.");
+    const project = await escalaRequest("invite", "POST", { token: code });
+    return { ...project, token: code };
   }
 
-  function decodeKeyPayload(raw) {
-    return S.decodeKeyPayload(raw);
+  function scope(project) {
+    if (project?.token) return "invite:" + project.token;
+    if (project?.chave) return "key:" + project.chave;
+    return project ? "legacy:" + JSON.stringify(project) : "free";
   }
 
   const STEPS = [
@@ -32,108 +58,10 @@
     { id: "revisao", short: "Revisão", label: "Revisão e Envio" }
   ];
 
-  const MODEL_LISTS = {
-    chuveiro: ["5.500W", "6.500W", "6.800W"],
-    split: ["7.500 BTU/h", "9.000 BTU/h", "12.000 BTU/h", "18.000 BTU/h", "22.000 BTU/h", "24.000 BTU/h", "30.000 BTU/h"],
-    multisplit: ["18.000 BTU/h", "24.000 BTU/h", "27.000 BTU/h", "37.000 BTU/h", "42.000 BTU/h", "51.000 BTU/h", "54.000 BTU/h", "72.000 BTU/h"],
-    cooktop: ["1 Boca", "2 Bocas", "4 Bocas"],
-    forno: ["Até 30 litros", "De 30 a 60 litros", "Acima de 60 litros"],
-    lavalouca: ["6 Serviços", "8 Serviços", "10 Serviços", "12 Serviços", "14 Serviços"],
-    secadora: ["10kg", "11kg", "12kg", "20kg"],
-    lavaseca: [
-      "Lava e Seca - 8,5kg (Lavagem) / 5kg (Secagem)",
-      "Lava e Seca - 9kg (Lavagem) / 9kg (Secagem)",
-      "Lava e Seca - 10kg (Lavagem) / 6kg (Secagem)",
-      "Lava e Seca - 11kg (Lavagem) / 7kg (Secagem)",
-      "Lava e Seca - 13kg (Lavagem) / 8kg (Secagem)",
-      "Lava e Seca - 14kg (Lavagem) / 9kg (Secagem)"
-    ],
-    grill: ["até 1270VA", "acima de 1270VA"],
-    sauna: ["3m³", "6m³", "7,5m³", "10m³", "12,5m³", "15m³", "18m³", "21m³", "25m³", "30m³", "36m³", "40m³", "50m³"]
-  };
-
-  const UNIT_EQUIPMENT_CATALOG = [
-    { id: "chuveiro_eletrico", name: "Chuveiro elétrico", voltage: "220V", impact: true, models: MODEL_LISTS.chuveiro, note: "Circuito exclusivo." },
-    { id: "chuveiro_gas", name: "Chuveiro a gás", voltage: "-", impact: false, models: [], note: "Sem impacto na entrada de energia." },
-    { id: "ac_split_1", name: "Ar-Condicionado Split 1", voltage: "220V", impact: true, models: MODEL_LISTS.split, note: "Circuito exclusivo." },
-    { id: "ac_split_2", name: "Ar-Condicionado Split 2", voltage: "220V", impact: true, models: MODEL_LISTS.split, note: "Circuito exclusivo." },
-    { id: "ac_split_3", name: "Ar-Condicionado Split 3", voltage: "220V", impact: true, models: MODEL_LISTS.split, note: "Circuito exclusivo." },
-    { id: "ac_multisplit", name: "Ar-Condicionado Multisplit", voltage: "220V", impact: true, models: MODEL_LISTS.multisplit, note: "Circuito exclusivo." },
-    { id: "cooktop_eletrico", name: "Cooktop Elétrico", voltage: "220V", impact: true, models: MODEL_LISTS.cooktop, note: "Inclusão impacta a entrada de energia." },
-    { id: "cooktop_inducao", name: "Cooktop de Indução", voltage: "220V", impact: true, models: MODEL_LISTS.cooktop, note: "Inclusão impacta a entrada de energia." },
-    { id: "forno_eletrico", name: "Forno Elétrico", voltage: "220V", impact: true, models: MODEL_LISTS.forno, note: "Inclusão impacta a entrada de energia." },
-    { id: "fogao_gas", name: "Fogão a gás", voltage: "127V", impact: false, models: [], note: "Apenas acionamento elétrico." },
-    { id: "forno_gas", name: "Forno a gás", voltage: "127V", impact: false, models: [], note: "Apenas acionamento elétrico." },
-    { id: "lava_louca_127", name: "Máquina de Lavar Louça (127V)", voltage: "127V", impact: false, models: MODEL_LISTS.lavalouca, note: "Sem circuito exclusivo." },
-    { id: "lava_louca_220", name: "Máquina de Lavar Louça (220V)", voltage: "220V", impact: true, models: MODEL_LISTS.lavalouca, note: "Circuito exclusivo." },
-    { id: "secadora_127", name: "Máquina de Secar Roupa (127V)", voltage: "127V", impact: false, models: MODEL_LISTS.secadora, note: "Sem circuito exclusivo." },
-    { id: "secadora_220", name: "Máquina de Secar Roupa (220V)", voltage: "220V", impact: true, models: MODEL_LISTS.secadora, note: "Circuito exclusivo." },
-    { id: "lava_seca_127", name: "Máquina Lava e Seca (127V)", voltage: "127V", impact: false, models: MODEL_LISTS.lavaseca, note: "Sem circuito exclusivo." },
-    { id: "lava_seca_220", name: "Máquina Lava e Seca (220V)", voltage: "220V", impact: true, models: MODEL_LISTS.lavaseca, note: "Circuito exclusivo." },
-    { id: "aspiracao_central", name: "Aspiração Central", voltage: "220V", impact: false, models: [], note: "" },
-    { id: "churrasqueira_127", name: "Churrasqueira Elétrica (127V)", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "churrasqueira_220", name: "Churrasqueira Elétrica (220V)", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "hidro_eletrica", name: "Banheira Hidromassagem (Aquec. Elétrico)", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "microondas", name: "Forno Micro-ondas", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "exaustor", name: "Exaustor", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "depurador", name: "Depurador", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "grill_127", name: "Grill Elétrico (127V)", voltage: "127V", impact: false, models: MODEL_LISTS.grill, note: "Sem circuito exclusivo." },
-    { id: "grill_220", name: "Grill Elétrico (220V)", voltage: "220V", impact: true, models: MODEL_LISTS.grill, note: "Circuito exclusivo." }
-  ];
-
-  const COMMON_EQUIPMENT_CATALOG = [
-    { id: "cm_chuveiro_el", name: "Chuveiro elétrico", voltage: "220V", impact: true, models: MODEL_LISTS.chuveiro, note: "Circuito exclusivo." },
-    { id: "cm_ac_split_1", name: "Ar-Condicionado Split", voltage: "220V", impact: true, models: MODEL_LISTS.split, note: "Circuito exclusivo." },
-    { id: "cm_ac_multisplit", name: "Ar-Condicionado Multisplit", voltage: "220V", impact: true, models: MODEL_LISTS.multisplit, note: "Circuito exclusivo." },
-    { id: "cm_cooktop_el", name: "Cooktop Elétrico", voltage: "220V", impact: true, models: MODEL_LISTS.cooktop, note: "Impacta entrada de energia." },
-    { id: "cm_cooktop_ind", name: "Cooktop de Indução", voltage: "220V", impact: true, models: MODEL_LISTS.cooktop, note: "Impacta entrada de energia." },
-    { id: "cm_forno_el", name: "Forno Elétrico", voltage: "220V", impact: true, models: MODEL_LISTS.forno, note: "Impacta entrada de energia." },
-    { id: "cm_sauna", name: "Sauna", voltage: "220V", impact: true, models: MODEL_LISTS.sauna, note: "Alimentador exclusivo." },
-    { id: "cm_lavadora_ind", name: "Lavadora Industrial", voltage: "220V", impact: true, models: [], note: "Impacta entrada de energia." },
-    { id: "cm_secadora_ind", name: "Secadora Industrial", voltage: "220V", impact: true, models: [], note: "Impacta entrada de energia." },
-    { id: "cm_churrasqueira_220", name: "Churrasqueira Elétrica (220V)", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "cm_grill_220", name: "Grill Elétrico (220V)", voltage: "220V", impact: true, models: MODEL_LISTS.grill, note: "Circuito exclusivo." },
-    { id: "cm_esteira", name: "Esteira (Academia)", voltage: "220V", impact: true, models: [], note: "Impacta entrada de energia." },
-    { id: "cm_bicicleta", name: "Bicicleta Ergométrica", voltage: "127V", impact: false, models: [], note: "" },
-    { id: "cm_chopeira_127", name: "Chopeira Elétrica (127V)", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "cm_chopeira_220", name: "Chopeira Elétrica (220V)", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "cm_hidro", name: "Banheira Hidromassagem (Aquec. Elétrico)", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "cm_ev_charger", name: "Carregador de Veículo Elétrico", voltage: "220V", impact: true, models: [], note: "Impacta entrada de energia." },
-    { id: "cm_microondas", name: "Forno Micro-ondas", voltage: "127V", impact: false, models: [], note: "" }
-  ];
-
-
-  const COMMERCIAL_UNIT_CATALOG = [
-    { id: "ac_split_1", name: "Ar-Condicionado Split", voltage: "220V", impact: true, models: MODEL_LISTS.split, note: "Circuito exclusivo." },
-    { id: "ac_multisplit", name: "Ar-Condicionado Multisplit", voltage: "220V", impact: true, models: MODEL_LISTS.multisplit, note: "Circuito exclusivo." },
-    { id: "ac_cassete", name: "Ar-Condicionado Cassete / Piso-teto", voltage: "220V", impact: true, models: MODEL_LISTS.split, note: "Circuito exclusivo." },
-    { id: "chuveiro_eletrico", name: "Chuveiro elétrico (vestiário)", voltage: "220V", impact: true, models: MODEL_LISTS.chuveiro, note: "Circuito exclusivo." },
-    { id: "boiler", name: "Aquecedor de água elétrico (boiler)", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "microondas", name: "Forno Micro-ondas", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "cafeteira", name: "Cafeteira elétrica", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "cooktop_inducao", name: "Cooktop de Indução", voltage: "220V", impact: true, models: MODEL_LISTS.cooktop, note: "Inclusão impacta a entrada de energia." },
-    { id: "forno_eletrico", name: "Forno Elétrico", voltage: "220V", impact: true, models: MODEL_LISTS.forno, note: "Inclusão impacta a entrada de energia." },
-    { id: "fritadeira", name: "Fritadeira elétrica", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "chapa", name: "Chapa elétrica", voltage: "220V", impact: true, models: [], note: "Circuito exclusivo." },
-    { id: "refrig_comercial", name: "Refrigeração comercial (câmara fria / balcão)", voltage: "220V", impact: true, models: [], note: "Impacta entrada de energia." },
-    { id: "exaustor", name: "Exaustor", voltage: "127V", impact: false, models: [], note: "Sem circuito exclusivo." },
-    { id: "letreiro", name: "Letreiro / fachada iluminada", voltage: "127V", impact: false, models: [], note: "" },
-    { id: "rack_ti", name: "Rack de TI / servidor", voltage: "127V", impact: false, models: [], note: "" }
-  ];
-
-  const KIND_LOJA = "Loja / Sala";
-
-  function unitKindsForTipo(tipo) {
-    if (tipo === "Condomínio de Casas") return ["Casa"];
-    if (tipo === "Condomínio de Prédios") return ["Apartamento"];
-    if (tipo === "Misto (Residencial + Comercial)") return ["Apartamento", KIND_LOJA];
-    if (tipo === "Comercial") return [KIND_LOJA];
-    return ["Apartamento", "Casa"];
-  }
-
-  function unitCatalog(kind) {
-    return kind === KIND_LOJA ? COMMERCIAL_UNIT_CATALOG : UNIT_EQUIPMENT_CATALOG;
-  }
+  const {
+    COMMON_EQUIPMENT_CATALOG, KIND_LOJA, unitKindsForTipo, unitCatalog,
+    areaUnidadeTexto, summarizeEquipments, summaryChips
+  } = window.EscalaEquipment;
 
   function normalizeUnitKinds() {
     const kinds = unitKindsForTipo(state.obra.tipoConstrucao);
@@ -266,11 +194,10 @@
     };
   }
 
-  function loadState() {
+  async function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return createDefaultState();
-      const parsed = JSON.parse(raw);
+      const parsed = await drafts.read(draftKey);
+      if (!parsed) return createDefaultState();
       const base = createDefaultState();
       return {
         ...base,
@@ -285,29 +212,37 @@
         },
         unidades: Array.isArray(parsed.unidades) && parsed.unidades.length ? parsed.unidades : base.unidades
       };
-    } catch (_) {
+    } catch {
+      saveFailed = true;
       return createDefaultState();
     }
   }
 
-  let state = loadState();
-  let voltageConfirmationResponse = "";
-  // Projeto faseado: 1 fase, 2 fases ou 3 fases ou mais (antes era Sim/Não).
-  const OPCOES_FASES = ["1 fase", "2 fases", "3 fases ou mais"];
-  function temFases(v) {
-    return v === "2 fases" || v === "3 fases ou mais";
+  const url = new URL(location.href);
+  window.addEventListener("hashchange", () => location.reload());
+  const inviteCode = new URLSearchParams(url.hash.slice(1)).get("convite") || url.searchParams.get("k");
+  if (inviteCode) {
+    try {
+      activeCandidate = await resolveInvite(inviteCode);
+      invitation = activeCandidate.token || "";
+      draftKey = scope(activeCandidate);
+    } catch (error) {
+      keyInputError = error.message;
+    }
   }
-  if (state.obra.faseado === "Não") state.obra.faseado = "1 fase";
-  if (state.obra.faseado === "Sim") state.obra.faseado = "";
-
-  // Valores antigos da iluminação do viário.
-  if (/condom/i.test(state.obra.iluminacaoViario || "")) state.obra.iluminacaoViario = "Ornamental";
-  if (/prefeitura/i.test(state.obra.iluminacaoViario || "")) state.obra.iluminacaoViario = "Pública";
-  prepararAnexos();
-  // A opção "Outra / A confirmar" da tensão da cidade saiu: a pessoa escolhe de novo.
-  if (state.voltagem.cidadeTensao === "Outra / A confirmar") state.voltagem.cidadeTensao = "";
-  // Rascunhos antigos vinham com 127 / 220 V marcado de fábrica: passa a seguir a sugestão da cidade.
-  if (!state.voltagem.cidadeTensaoOrigem && state.voltagem.cidadeTensao === "127 / 220 V") state.voltagem.cidadeTensaoOrigem = "sugestao";
+  let state = inviteCode && !activeCandidate ? createDefaultState() : await loadState();
+  let voltageConfirmationResponse = state.voltagem.confirmacaoEconomica;
+  function normalizeDraft() {
+    if (state.obra.faseado === "Não") state.obra.faseado = "1 fase";
+    if (state.obra.faseado === "Sim") state.obra.faseado = "";
+    if (/condom/i.test(state.obra.iluminacaoViario || "")) state.obra.iluminacaoViario = "Ornamental";
+    if (/prefeitura/i.test(state.obra.iluminacaoViario || "")) state.obra.iluminacaoViario = "Pública";
+    prepararAnexos();
+    state.obra.tipoConstrucao = S.normalizaTipo(state.obra.tipoConstrucao);
+    if (state.voltagem.cidadeTensao === "Outra / A confirmar") state.voltagem.cidadeTensao = "";
+    if (!state.voltagem.cidadeTensaoOrigem && state.voltagem.cidadeTensao === "127 / 220 V") state.voltagem.cidadeTensaoOrigem = "sugestao";
+  }
+  normalizeDraft();
 
   // Sugestão de tensão e concessionária pela cidade (core/tensao.js). Só preenche o que
   // está vazio ou que veio de uma sugestão anterior; o que a pessoa escolheu fica.
@@ -334,7 +269,6 @@
     }
     return sug;
   }
-  state.obra.tipoConstrucao = S.normalizaTipo(state.obra.tipoConstrucao);
 
   // Etapa 1: tudo obrigatório, exceto o CEP.
   let showStep1Errors = false;
@@ -467,17 +401,6 @@
     return false;
   }
   let cepLookupStatus = "";
-  let keyInputError = "";
-  let activeCandidate = null;
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const urlInvite = decodeKeyPayload(urlParams.get("k"));
-  if (urlInvite) {
-    activeCandidate = urlInvite;
-    if (!state.acesso.confirmado || (urlInvite.chave && state.acesso.chave !== urlInvite.chave)) {
-      state.screen = "welcome";
-    }
-  }
 
   const mount = document.getElementById("stepMount");
   const progressFill = document.getElementById("progressFill");
@@ -488,42 +411,66 @@
   const btnNext = document.getElementById("btnNext");
   const btnReset = document.getElementById("btnReset");
   const saveIndicator = document.getElementById("saveIndicator");
-  const linkModal = document.getElementById("linkModal");
-  const btnCloseModal = document.getElementById("btnCloseModal");
-  const btnGenCopy = document.getElementById("btnGenCopy");
-  const genChave = document.getElementById("genChave");
-  const genCidade = document.getElementById("genCidade");
-  const genProp = document.getElementById("genProp");
-  const genEmp = document.getElementById("genEmp");
-  const genStatus = document.getElementById("genStatus");
-  const genResultWrap = document.getElementById("genResultWrap");
-  const genResultUrl = document.getElementById("genResultUrl");
-
-  function closeSplash() {
-    if (window.EscalaSplash) window.EscalaSplash.close();
+  function showSaveProblem() {
+    saveIndicator.textContent = "Falha ao salvar o rascunho. Baixe o JSON na revisão.";
+    saveIndicator.classList.add("save-error");
   }
+  if (saveFailed) showSaveProblem();
+  else if (state.reselectFiles) saveIndicator.textContent = "Selecione novamente os arquivos do rascunho antigo.";
 
   function playSplash(force) {
     if (window.EscalaSplash) window.EscalaSplash.play(force);
   }
 
-  function persist(silent) {
+  async function persist(silent) {
+    const order = ++saveOrder;
+    if (!silent) {
+      submitMessage = "";
+      mount.querySelector(".submit-banner")?.remove();
+      saveIndicator.textContent = "Salvando rascunho…";
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (!silent && saveIndicator) {
-        saveIndicator.textContent = "Rascunho salvo agora";
+      await drafts.write(draftKey, state);
+      if (order === saveOrder) {
+        saveIndicator.classList.remove("save-error");
+        if (state.reselectFiles && (!state.obra.kmz || !arquivosArq().length)) {
+          saveIndicator.textContent = "Selecione novamente os arquivos do rascunho antigo.";
+          saveIndicator.classList.add("save-error");
+        } else {
+          saveIndicator.textContent = "Rascunho salvo";
+        }
       }
-    } catch (_) {
-      /* ignore quota errors */
+    } catch {
+      if (order === saveOrder) showSaveProblem();
     }
   }
 
-  function esc(val) {
-    return String(val == null ? "" : val)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  async function startProject(project) {
+    cepRequest++;
+    cepLookupStatus = keyInputError = submitMessage = "";
+    showStep1Errors = showStep4Errors = false;
+    const next = scope(project);
+    if (next !== draftKey || (inviteCode && !project)) {
+      draftKey = next;
+      state = await loadState();
+      normalizeDraft();
+      voltageConfirmationResponse = state.voltagem.confirmacaoEconomica;
+    }
+    invitation = project?.token || "";
+    if (project) {
+      for (const field of ["proprietario", "empreendimento", "cidadeUf"]) {
+        if (!state.obra[field] && project[field]) state.obra[field] = project[field];
+      }
+    }
+    state.acesso = { chave: project?.chave || "", confirmado: Boolean(invitation) };
+    state.screen = "form";
+    state.step = 0;
+    const address = new URL(location.pathname, location.origin);
+    if (invitation) address.hash = "convite=" + encodeURIComponent(invitation);
+    else if (project) address.searchParams.set("k", project.legacyCode || project.chave);
+    history.replaceState(null, "", address);
+    persist();
+    render();
   }
 
   function formatBytes(bytes) {
@@ -540,7 +487,12 @@
   }
 
   async function lookupCep(cepDigits) {
-    if (cepDigits.length !== 8) return;
+    const request = ++cepRequest;
+    const previousAddress = state.obra.endereco;
+    if (previousAddress === state.obra.enderecoSugerido) {
+      state.obra.endereco = "";
+      document.getElementById("fEnd").value = "";
+    }
     cepLookupStatus = "Buscando CEP...";
     const statusEl = document.getElementById("cepStatus");
     if (statusEl) statusEl.textContent = cepLookupStatus;
@@ -548,6 +500,7 @@
       const res = await fetch("https://viacep.com.br/ws/" + cepDigits + "/json/");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
+      if (request !== cepRequest) return;
       if (data.erro) {
         cepLookupStatus = "CEP não localizado — preencha manualmente.";
       } else {
@@ -555,6 +508,7 @@
         const streetParts = [data.logradouro, data.bairro].filter(Boolean).join(" — ");
         if (streetParts && !state.obra.endereco) {
           state.obra.endereco = streetParts;
+          state.obra.enderecoSugerido = streetParts;
         }
         cepLookupStatus = "Cidade preenchida automaticamente.";
         persist();
@@ -562,331 +516,11 @@
         return;
       }
     } catch (_) {
+      if (request !== cepRequest) return;
       cepLookupStatus = "Consulta automática indisponível — preencha manualmente.";
     }
     const el = document.getElementById("cepStatus");
     if (el) el.textContent = cepLookupStatus;
-  }
-
-  function renderDropdown(id, options, selectedVal, dataKey, placeholder, labelId) {
-    const hasSelection = options.includes(selectedVal);
-    return (
-      '<select class="select" id="' + esc(id) + '" data-dd="' + esc(dataKey) + '" aria-labelledby="' + esc(labelId) + '">' +
-      '<option value="" disabled' + (hasSelection ? "" : " selected") + ">" + esc(placeholder) + "</option>" +
-      options.map(function (option) {
-        return '<option value="' + esc(option) + '"' + (option === selectedVal ? " selected" : "") + ">" + esc(option) + "</option>";
-      }).join("") +
-      "</select>"
-    );
-  }
-
-  // part "main": perguntas principais (em pares); part "children": campos que abrem com "Sim",
-  // em linha inteira logo abaixo, para não quebrar os pares.
-  function renderPorteField(f, o, inCard) {
-    const id = "fp_" + f.key;
-    const val = o[f.key] == null ? "" : o[f.key];
-    const cls = "field" + (f.full || inCard ? " field-full" : "");
-    const hint = f.hint ? ' <span class="field-hint">' + esc(f.hint) + "</span>" : "";
-    if (f.type === "seg") {
-      return (
-        '<div class="' + cls + '"><span class="field-label">' + esc(f.label) + hint + "</span>" +
-        '<div id="' + id + '" class="seg-wrap">' + renderSegmented(f.options, val, "obra." + f.key, true) + "</div></div>"
-      );
-    }
-    if (f.type === "dd") {
-      return (
-        '<div class="' + cls + '"><span class="field-label" id="' + id + 'Label">' + esc(f.label) + hint + "</span>" +
-        renderDropdown(id, f.options, val, "obra." + f.key, f.placeholder || "Selecione", id + "Label") +
-        "</div>"
-      );
-    }
-    const isNum = f.type === "number";
-    return (
-      '<div class="' + cls + '"><label for="' + id + '">' + esc(f.label) + hint + "</label>" +
-      '<input id="' + id + '" class="input" type="' + (isNum ? "number" : "text") + '"' +
-      (isNum ? ' inputmode="numeric" min="' + (f.min == null ? 1 : f.min) + '"' : "") +
-      ' placeholder="' + esc(f.placeholder || "") + '" value="' + esc(val) + '" data-bind="obra.' + esc(f.key) + '" /></div>'
-    );
-  }
-
-  // Campos de porte (sem as características, que ficam nos cartões).
-  function renderPorteFields(o) {
-    const fields = S.porteFields(o).filter(function (f) {
-      return f.type !== "toggle" && f.type !== "cardseg" && !f.child;
-    });
-    if (!fields.length) {
-      return '<div class="field field-full"><p class="field-note">Escolha o tipo de construção para ver os campos de porte da obra.</p></div>';
-    }
-    return fields
-      .map(function (f) {
-        return renderPorteField(f, o, false);
-      })
-      .join("");
-  }
-
-  // Características do empreendimento. Dois tipos de cartão:
-  // "toggle" se marca e, marcado, abre os campos dele; "cardseg" fica sempre aberto com um seletor.
-  function renderCaracteristicas(o) {
-    const all = S.porteFields(o);
-    const cards = all.filter(function (f) {
-      return f.type === "toggle" || f.type === "cardseg";
-    });
-    if (!cards.length) return "";
-    cards.push({ key: "faseado", label: "Projeto faseado", desc: "Em quantas fases a obra será entregue", type: "cardseg", options: OPCOES_FASES });
-
-    function filhos(f) {
-      return all
-        .filter(function (c) {
-          return c.parent === f.key;
-        })
-        .map(function (c) {
-          return renderPorteField(c, o, true);
-        })
-        .join("");
-    }
-
-    function head(f, check) {
-      return (
-        '<span class="choice-body"><span class="choice-title">' + esc(f.label) + "</span>" +
-        '<span class="choice-desc">' + esc(f.desc) + "</span></span>" +
-        (check ? '<span class="choice-radio choice-check" aria-hidden="true"></span>' : "")
-      );
-    }
-
-    return (
-      '<div class="field field-full"><span class="field-label">Características do empreendimento</span>' +
-      '<div class="feature-list">' +
-      cards
-        .map(function (f) {
-          if (f.type === "cardseg") {
-            const val = o[f.key] == null ? "" : o[f.key];
-            return (
-              '<div class="feature-card is-open">' +
-              '<div class="feature-head">' + head(f, false) + "</div>" +
-              '<div class="feature-body">' +
-              '<div id="fp_' + esc(f.key) + '" class="seg-wrap">' + renderSegmented(f.options, val, "obra." + f.key, true) + "</div>" +
-              (f.key === "faseado" && temFases(val)
-                ? '<div class="field field-full"><label for="fFases">Descreva o faseamento previsto</label><textarea id="fFases" class="textarea" placeholder="Ex.: Fase 1 entrega Torre A e portaria; Fase 2 entrega Torre B e área de lazer.">' +
-                  esc(o.fasesDetalhes) +
-                  "</textarea></div>"
-                : "") +
-              "</div>" +
-              "</div>"
-            );
-          }
-          const on = o[f.key] === f.on;
-          const panelId = "feature-" + esc(f.key);
-          return (
-            '<div class="feature-card' + (on ? " selected" : "") + '">' +
-            '<button type="button" class="feature-head" aria-expanded="' + on + '" aria-controls="' + panelId + '"' +
-            ' data-toggle="obra.' + esc(f.key) + '" data-on="' + esc(f.on) + '" data-off="' + esc(f.off) + '">' +
-            head(f, true) +
-            "</button>" +
-            '<div class="feature-body" id="' + panelId + '"' + (on ? "" : " hidden") + ">" + (on ? filhos(f) : "") + "</div>" +
-            "</div>"
-          );
-        })
-        .join("") +
-      "</div></div>"
-    );
-  }
-
-  function renderChoiceCards(options, selectedVal, dataKey, gridClass) {
-    return (
-      '<div class="' + gridClass + '">' +
-      options
-        .map(function (opt) {
-          const isSel = selectedVal === opt.value;
-          return (
-            '<button type="button" class="choice-card' +
-            (isSel ? " selected" : "") +
-            '" data-choice="' +
-            esc(dataKey) +
-            '" data-value="' +
-            esc(opt.value) +
-            '" aria-pressed="' + isSel + '"' +
-            (opt.controls ? ' aria-controls="' + esc(opt.controls) + '" aria-expanded="' + opt.expanded + '"' : "") + ">" +
-            '<span class="choice-body">' +
-            '<span class="choice-title">' +
-            esc(opt.label) +
-            "</span>" +
-            (opt.desc ? '<span class="choice-desc">' + esc(opt.desc) + "</span>" : "") +
-            (opt.badge ? '<span class="badge-soft">' + esc(opt.badge) + "</span>" : "") +
-            "</span>" +
-            '<span class="choice-radio" aria-hidden="true"></span>' +
-            "</button>"
-          );
-        })
-        .join("") +
-      "</div>"
-    );
-  }
-
-  function renderSegmented(options, selectedVal, dataKey, full, label) {
-    return (
-      '<div class="segmented' +
-      (full ? " full" : "") +
-      '"' + (label ? ' role="group" aria-label="' + esc(label) + '"' : "") + ">" +
-      options
-        .map(function (opt) {
-          return (
-            '<button type="button" class="' +
-            (selectedVal === opt ? "active" : "") +
-            '" aria-pressed="' + (selectedVal === opt) +
-            '" data-seg="' +
-            esc(dataKey) +
-            '" data-value="' +
-            esc(opt) +
-            '">' +
-            esc(opt) +
-            "</button>"
-          );
-        })
-        .join("") +
-      "</div>"
-    );
-  }
-
-  function selectedEquipment(catalog, equipment) {
-    return catalog.filter(function (item) { return equipment[item.id]?.enabled; });
-  }
-
-  function equipmentCount(catalog, equipment) {
-    return selectedEquipment(catalog, equipment).length + " selecionado(s) de " + catalog.length;
-  }
-
-  function renderEquipmentControls(catalog, equipment, scope, onlyActive) {
-    return '<div class="equip-toolbar"><span class="equip-count">' + equipmentCount(catalog, equipment) +
-      "</span>" + renderSegmented(["Todos", "Apenas marcados"], onlyActive ? "Apenas marcados" : "Todos",
-        "ui." + scope + "Filter", false, "Filtrar equipamentos") + "</div>" +
-      '<div class="equip-results">' + renderEquipList(catalog, equipment, scope, onlyActive) + "</div>";
-  }
-
-  function renderEquipList(catalog, mapObj, scopePrefix, onlyActive) {
-    const visible = onlyActive ? selectedEquipment(catalog, mapObj) : catalog;
-
-    if (!visible.length) {
-      return (
-        '<div class="disclosure" style="text-align:center;color:var(--ink-muted)">' +
-        "Nenhum equipamento marcado ainda neste bloco. Desative o filtro para selecionar." +
-        "</div>"
-      );
-    }
-
-    return (
-      '<div class="equip-list">' +
-      visible
-        .map(function (item) {
-          const cur = mapObj[item.id] || { enabled: false, qty: "1", model: item.models[0] || "-", obs: "" };
-          const on = Boolean(cur.enabled);
-          const detailsId = "equip-details-" + scopePrefix + "-" + item.id;
-          const modelField = item.models.length
-            ? '<select class="select" aria-label="Modelo / Capacidade de ' + esc(item.name) + '" data-equip-field="model" data-scope="' +
-              scopePrefix +
-              '" data-id="' +
-              item.id +
-              '">' +
-              item.models
-                .map(function (m) {
-                  return '<option value="' + esc(m) + '"' + (cur.model === m ? " selected" : "") + ">" + esc(m) + "</option>";
-                })
-                .join("") +
-              "</select>"
-            : '<input type="text" class="input" placeholder="Modelo ou potência (opcional)" value="' +
-              esc(cur.model === "-" ? "" : cur.model) +
-              '" data-equip-field="model" data-scope="' +
-              scopePrefix +
-              '" data-id="' +
-              item.id +
-              '" />';
-
-          return (
-            '<div class="equip-row' +
-            (on ? " active" : "") +
-            '">' +
-            '<div class="equip-head">' +
-            '<div class="equip-info">' +
-            '<div class="equip-title-line">' +
-            '<span class="equip-name">' +
-            esc(item.name) +
-            "</span>" +
-            (item.voltage !== "-" ? '<span class="equip-voltage">' + esc(item.voltage) + "</span>" : "") +
-            (item.impact ? '<span class="impact-pill">Impacta Entrada de Energia</span>' : "") +
-            "</div>" +
-            (item.note ? '<span class="equip-note">' + esc(item.note) + "</span>" : "") +
-            "</div>" +
-            '<label class="ios-switch">' +
-            '<input type="checkbox" aria-label="' +
-            esc(item.name) +
-            '" aria-controls="' + detailsId + '" ' +
-            (on ? "checked" : "") +
-            ' data-equip-toggle="' +
-            scopePrefix +
-            '" data-id="' +
-            item.id +
-            '" />' +
-            '<span class="ios-slider" aria-hidden="true"></span>' +
-            "</label>" +
-            "</div>" +
-            '<div class="equip-disclosure" id="' + detailsId + '"' + (on ? "" : " inert") + '>' +
-            '<div class="equip-disclosure-body"><div class="equip-details">' +
-            '<div class="field"><label>Quantidade</label><input type="number" min="1" class="input" value="' +
-            esc(cur.qty || "1") +
-            '" data-equip-field="qty" data-scope="' +
-            scopePrefix +
-            '" data-id="' +
-            item.id +
-            '" /></div>' +
-            '<div class="field"><label>Modelo / Capacidade</label>' +
-            modelField +
-            "</div>" +
-            '<div class="field"><label>Tensão</label><input type="text" class="input" value="' +
-            esc(item.voltage) +
-            '" readonly /></div>' +
-            '<div class="field field-obs"><label>Observações do cliente</label><input type="text" class="input" placeholder="Ex.: previsão apenas para suíte master, ou marca definida" value="' +
-            esc(cur.obs || "") +
-            '" data-equip-field="obs" data-scope="' +
-            scopePrefix +
-            '" data-id="' +
-            item.id +
-            '" /></div>' +
-            "</div></div></div>" +
-            "</div>"
-          );
-        })
-        .join("") +
-      "</div>"
-    );
-  }
-
-  function renderSystemPoints(items, scopePrefix) {
-    return (
-      '<div>' +
-      items
-        .map(function (it) {
-          return (
-            '<div class="system-row">' +
-            '<div><div class="equip-name">' +
-            esc(it.label) +
-            '</div><div class="equip-note">Infraestrutura prevista</div></div>' +
-            renderSegmented(["Seca", "Cabeada", "Não existe"], it.data.infra, scopePrefix + ".infra." + it.key, false) +
-            (it.data.infra !== "Não existe"
-              ? '<div class="system-extra field"><label>Ambientes previstos</label><input type="text" class="input" placeholder="' +
-                esc(it.placeholder) +
-                '" value="' +
-                esc(it.data.rooms) +
-                '" data-sys-rooms="' +
-                scopePrefix +
-                "." +
-                it.key +
-                '" /></div>'
-              : "") +
-            "</div>"
-          );
-        })
-        .join("") +
-      "</div>"
-    );
   }
 
   function renderStep1() {
@@ -983,7 +617,7 @@
       "</section>" +
       '<section class="form-section">' +
       '<h2 data-briefing-section id="workArchitecture" class="section-heading" tabindex="-1">Projeto de Arquitetura</h2>' +
-      '<p class="section-desc">Anexe pelo menos um arquivo de arquitetura. Você pode incluir implantação, plantas de pavimentos, cortes e fachadas.</p>' +
+      '<p class="section-desc">Anexe pelo menos um arquivo de arquitetura. O limite da ficha é de 30 arquivos e 100 MB no total.</p>' +
       (arquivosArq().length
         ? '<div class="file-list">' +
           arquivosArq()
@@ -1501,25 +1135,6 @@
     );
   }
 
-  function areaUnidadeTexto(u) {
-    if (u.kind === "Casa") return "construída " + (u.area || "—") + " m² · lote " + (u.areaLote || "—") + " m²";
-    return (u.area || "—") + " m²";
-  }
-
-  function summarizeEquipments(catalog, mapObj) {
-    return catalog
-      .filter(function (item) {
-        return mapObj[item.id] && mapObj[item.id].enabled;
-      })
-      .map(function (item) {
-        const cur = mapObj[item.id];
-        const parts = [item.name];
-        if (cur.qty) parts.push(cur.qty + "x");
-        if (cur.model && cur.model !== "-") parts.push(cur.model);
-        return { text: parts.join(" · "), impact: item.impact };
-      });
-  }
-
   function renderWelcome() {
     const candidate = activeCandidate;
     const actionBlock = candidate
@@ -1541,16 +1156,17 @@
             "</span></div>"
           : "") +
         "</div>" +
+        (candidate.manual || candidate.legacyCode ? '<p>A equipe conferirá a chave antes de vincular a ficha à obra.</p>' : "") +
         '<div class="confirm-actions">' +
         '<button type="button" class="btn-primary" id="btnConfirmProject">Confirmar empreendimento e começar</button>' +
         '<button type="button" class="text-link-subtle" id="btnSwitchKey">Não é este empreendimento? Trocar chave</button>' +
         "</div>" +
         "</div>"
       : '<div class="key-entry-card">' +
-        '<label class="field-label" for="inputProjectKey">Chave do empreendimento <span class="field-hint">Ex. teste: ESC-DEMO</span></label>' +
+        '<label class="field-label" for="inputProjectKey">Convite do empreendimento</label>' +
         '<div class="key-entry-row">' +
-        '<input id="inputProjectKey" class="input" type="text" placeholder="Digite a chave recebida da Escala" />' +
-        '<button type="button" class="btn-primary" id="btnValidateKey">Validar chave</button>' +
+        '<input id="inputProjectKey" class="input" type="text" placeholder="Cole o link ou o código do convite" />' +
+        '<button type="button" class="btn-primary" id="btnValidateKey">Continuar</button>' +
         "</div>" +
         (keyInputError ? '<p class="key-error">' + esc(keyInputError) + "</p>" : "") +
         '<div style="margin-top:14px">' +
@@ -1568,6 +1184,7 @@
       '<div class="welcome-row"><span class="welcome-num">02</span><div><div class="welcome-row-title">Diretrizes de Tensão</div><div class="welcome-row-desc">Tensão cultural da cidade e confirmação da solução mais econômica para iluminação e tomadas.</div></div></div>' +
       '<div class="welcome-row"><span class="welcome-num">03</span><div><div class="welcome-row-title">Equipamentos e Sistemas</div><div class="welcome-row-desc">Equipamentos das unidades habitacionais e áreas comuns.</div></div></div>' +
       "</div>" +
+      (offline ? '<p class="admin-sub">Modo offline. Baixe o JSON na revisão e encaminhe o arquivo à equipe.</p>' : "") +
       actionBlock +
       "</div>"
     );
@@ -1579,18 +1196,6 @@
     const c = state.comum;
     const commonList = summarizeEquipments(COMMON_EQUIPMENT_CATALOG, c.equipments);
     const anexosRev = c.anexosLista || [];
-    function chipsRev(list) {
-      return list.length
-        ? '<div class="summary-chips">' +
-            list
-              .map(function (x) {
-                return '<span class="summary-chip' + (x.impact ? " impact" : "") + '">' + esc(x.text) + "</span>";
-              })
-              .join("") +
-            "</div>"
-        : '<span class="summary-k">Nenhum equipamento selecionado.</span>';
-    }
-
     return (
       '<div class="step-header">' +
       '<span class="eyebrow">Etapa 05 de 05 · Revisão Final</span>' +
@@ -1650,15 +1255,7 @@
             " unid. · " +
             esc(areaUnidadeTexto(u)) +
             "</div>" +
-            (list.length
-              ? '<div class="summary-chips">' +
-                list
-                  .map(function (x) {
-                    return '<span class="summary-chip' + (x.impact ? " impact" : "") + '">' + esc(x.text) + "</span>";
-                  })
-                  .join("") +
-                "</div>"
-              : '<span class="summary-k">Nenhum equipamento selecionado.</span>') +
+            summaryChips(list) +
             "</div>"
           );
         })
@@ -1675,18 +1272,18 @@
       "</div>" +
       (anexosRev.length
         ? '<div style="margin-top:16px"><div class="summary-v" style="font-weight:600;margin-bottom:6px">' +
-          esc(commonAreaName() || "Áreas comuns") + "</div>" + chipsRev(commonList) + "</div>" +
+          esc(commonAreaName() || "Áreas comuns") + "</div>" + summaryChips(commonList) + "</div>" +
           anexosRev
             .map(function (a, i) {
               return (
                 '<div style="margin-top:16px"><div class="summary-v" style="font-weight:600;margin-bottom:6px">' + esc(nomeAnexo(a, i)) + "</div>" +
-                chipsRev(summarizeEquipments(COMMON_EQUIPMENT_CATALOG, a.equipments || {})) +
+                summaryChips(summarizeEquipments(COMMON_EQUIPMENT_CATALOG, a.equipments || {})) +
                 "</div>"
               );
             })
             .join("")
         : commonList.length
-        ? '<div style="margin-top:12px">' + chipsRev(commonList) + "</div>"
+        ? '<div style="margin-top:12px">' + summaryChips(commonList) + "</div>"
         : "") +
       "</div>" +
       '<section class="form-section">' +
@@ -1695,15 +1292,13 @@
       esc(state.observacoesFinais) +
       "</textarea></div>" +
       '<div class="export-actions">' +
-      '<button type="button" class="btn-primary" id="btnSubmitBriefing">Enviar Briefing para a Escala</button>' +
+      (offline ? '<p>Baixe o JSON com os anexos e encaminhe à equipe.</p>'
+        : '<button type="button" class="btn-primary" id="btnSubmitBriefing">Enviar Briefing para a Escala</button>') +
       '<button type="button" class="btn-secondary" id="btnPrintPdf">Imprimir / Salvar PDF</button>' +
       '<button type="button" class="btn-secondary" id="btnDownloadJson">Baixar JSON</button>' +
       "</div>" +
-      (submitConfirmedMsg
-        ? '<div class="submit-banner">' +
-          '<span class="file-check" aria-hidden="true">✓</span>' +
-          '<div><strong>' + esc(submitConfirmedMsg) + '</strong><div class="equip-note">A equipe da Escala já recebeu as informações e entra em contato se precisar de algum ajuste.</div></div>' +
-          "</div>"
+      (submitMessage
+        ? '<div role="status" class="submit-banner' + (submitFailed ? ' submit-error' : '') + '">' + esc(submitMessage) + '</div>'
         : "") +
       "</section>"
     );
@@ -2001,6 +1596,12 @@
 
     mount.querySelectorAll("[data-bind]").forEach(function (el) {
       el.addEventListener("input", function () {
+        if (el.id === "fConc") state.voltagem.concessionariaOrigem = "manual";
+        if (el.id === "fCid") {
+          cepRequest++;
+          cepLookupStatus = "";
+          document.getElementById("cepStatus").textContent = "";
+        }
         setNested(el.dataset.bind, el.value);
         persist();
       });
@@ -2039,6 +1640,11 @@
         persist();
         const digits = formatted.replace(/\D/g, "");
         if (digits.length === 8) lookupCep(digits);
+        else {
+          cepRequest++;
+          cepLookupStatus = "";
+          document.getElementById("cepStatus").textContent = "";
+        }
       });
     }
 
@@ -2054,17 +1660,14 @@
       });
     });
 
-    const fConc = document.getElementById("fConc");
-    if (fConc) {
-      fConc.addEventListener("input", function () {
-        state.voltagem.concessionariaOrigem = "manual";
-      });
-    }
-
     mount.querySelectorAll("[data-choice]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         const { choice, value } = btn.dataset;
         if (choice === "voltagem.cidadeTensao") state.voltagem.cidadeTensaoOrigem = "manual";
+        if (choice === "voltagem.preferenciaCliente" && state.voltagem.preferenciaCliente !== value) {
+          voltageConfirmationResponse = "";
+          state.voltagem.confirmacaoEconomica = "";
+        }
         setNested(choice, value);
         const clearPreference = choice === "voltagem.confirmacaoEconomica" && value === "Manter 220 V";
         if (clearPreference) {
@@ -2142,12 +1745,24 @@
       });
     });
 
+    function showFileError(error) {
+      saveIndicator.classList.add("save-error");
+      saveIndicator.textContent = error.message;
+    }
+
     const kmzInput = document.getElementById("kmzInput");
     const dropzone = document.getElementById("kmzDropzone");
     if (kmzInput && dropzone) {
       function handleFile(file) {
         if (!file) return;
-        state.obra.kmz = { name: file.name, size: file.size, type: file.type || "application/vnd.google-earth.kmz" };
+        try {
+          const kmz = drafts.attachment(file, true);
+          drafts.checkFiles({ ...state.obra, kmz });
+          state.obra.kmz = kmz;
+        } catch (error) {
+          showFileError(error);
+          return;
+        }
         persist();
         render();
       }
@@ -2174,9 +1789,15 @@
     const arqDrop = document.getElementById("arqDropzone");
     if (arqInput && arqDrop) {
       function addArq(files) {
-        Array.prototype.forEach.call(files || [], function (file) {
-          arquivosArq().push({ name: file.name, size: file.size, type: file.type || "" });
-        });
+        try {
+          const selected = Array.from(files, file => drafts.attachment(file, false));
+          const arquitetura = arquivosArq().concat(selected);
+          drafts.checkFiles({ ...state.obra, arquitetura });
+          state.obra.arquitetura = arquitetura;
+        } catch (error) {
+          showFileError(error);
+          return;
+        }
         persist();
         render();
       }
@@ -2284,21 +1905,7 @@
 
     const btnConfirmProject = document.getElementById("btnConfirmProject");
     if (btnConfirmProject && activeCandidate) {
-      btnConfirmProject.addEventListener("click", function () {
-        if (activeCandidate.proprietario) state.obra.proprietario = activeCandidate.proprietario;
-        if (activeCandidate.empreendimento) state.obra.empreendimento = activeCandidate.empreendimento;
-        if (activeCandidate.cidadeUf) state.obra.cidadeUf = activeCandidate.cidadeUf;
-        state.acesso = {
-          chave: activeCandidate.chave || "CHAVE-LINK",
-          confirmado: true,
-          origemLink: window.location.search || ""
-        };
-        state.screen = "form";
-        state.step = 0;
-        keyInputError = "";
-        persist();
-        render();
-      });
+      btnConfirmProject.addEventListener("click", () => startProject(activeCandidate));
     }
 
     const btnSwitchKey = document.getElementById("btnSwitchKey");
@@ -2312,46 +1919,17 @@
 
     const inputProjectKey = document.getElementById("inputProjectKey");
     const btnValidateKey = document.getElementById("btnValidateKey");
-    function handleValidateKey() {
-      if (!inputProjectKey) return;
-      const raw = inputProjectKey.value.trim();
-      if (!raw) {
-        keyInputError = "Digite uma chave ou clique em continuar sem chave.";
-        render();
-        return;
-      }
-      const upper = raw.toUpperCase();
-      const foundProj = S.findProjectByKey(upper);
-      if (foundProj) {
-        activeCandidate = {
-          chave: foundProj.chave,
-          proprietario: foundProj.proprietario || "",
-          empreendimento: foundProj.empreendimento || "",
-          cidadeUf: foundProj.cidadeUf || ""
-        };
+    async function handleValidateKey() {
+      if (!inputProjectKey || btnValidateKey.disabled) return;
+      btnValidateKey.disabled = true;
+      try {
+        if (!inputProjectKey.value.trim()) throw new Error("Informe o convite.");
+        activeCandidate = await resolveInvite(inputProjectKey.value);
         keyInputError = "";
-        render();
-        return;
+      } catch (error) {
+        keyInputError = error.message;
       }
-      if (BUILTIN_KEYS[upper]) {
-        activeCandidate = BUILTIN_KEYS[upper];
-        keyInputError = "";
-        render();
-        return;
-      }
-      let token = raw;
-      if (raw.indexOf("?k=") !== -1) {
-        token = raw.split("?k=")[1].split("&")[0];
-      }
-      const decoded = decodeKeyPayload(token);
-      if (decoded) {
-        activeCandidate = decoded;
-        keyInputError = "";
-        render();
-        return;
-      }
-      keyInputError = "Chave não localizada. Confira com a equipe da Escala ou teste com ESC-DEMO.";
-      render();
+      if (inputProjectKey.isConnected) render();
     }
     if (btnValidateKey) {
       btnValidateKey.addEventListener("click", handleValidateKey);
@@ -2367,14 +1945,7 @@
 
     const btnStartFree = document.getElementById("btnStartFree");
     if (btnStartFree) {
-      btnStartFree.addEventListener("click", function () {
-        state.acesso = { chave: "", confirmado: false, origemLink: "" };
-        state.screen = "form";
-        state.step = 0;
-        keyInputError = "";
-        persist();
-        render();
-      });
+      btnStartFree.addEventListener("click", () => startProject(null));
     }
 
     const btnReplaySplash = document.getElementById("btnReplaySplash");
@@ -2384,22 +1955,8 @@
       });
     }
 
-    const btnOpenGenerator = document.getElementById("btnOpenGenerator");
-    if (btnOpenGenerator && linkModal) {
-      btnOpenGenerator.addEventListener("click", function () {
-        if (genChave && !genChave.value) {
-          genChave.value = "ESC-" + new Date().getFullYear() + "-01";
-        }
-        if (genStatus) genStatus.textContent = "";
-        if (genResultWrap) genResultWrap.hidden = true;
-        linkModal.hidden = false;
-      });
-    }
-
     function buildBriefingPayload() {
-      return {
-        id: "SUB-" + Date.now(),
-        geradoEm: new Date().toISOString(),
+      return drafts.prepare(state, {
         versaoModelo: "FichaBriefing-EL-V06-Web",
         acesso: state.acesso,
         obra: state.obra,
@@ -2415,39 +1972,38 @@
         }),
         areaComum: state.comum,
         observacoesFinais: state.observacoesFinais
-      };
+      });
     }
 
-    const btnSubmitBriefing = document.getElementById("btnSubmitBriefing");
-    if (btnSubmitBriefing) {
-      btnSubmitBriefing.addEventListener("click", function () {
-        if (!requireStep1() || !requireStep4()) return;
+    async function deliver(download) {
+      if (sending || (!download && (!requireStep1() || !requireStep4()))) return;
+      sending = true;
+      const message = document.getElementById("btnSubmitBriefing");
+      if (!download) message.textContent = "Enviando…";
+      document.body.inert = true;
+      try {
         const payload = buildBriefingPayload();
-        try {
-          S.addSubmission(payload);
-          submitConfirmedMsg = "Briefing enviado com sucesso!";
-          render();
-        } catch (_) {
-          submitConfirmedMsg = "Não foi possível salvar localmente — use Baixar JSON.";
-          render();
+        await persist(true);
+        if (download) {
+          await drafts.download(payload);
+        } else {
+          await drafts.send(payload, invitation);
+          submitFailed = false;
+          submitMessage = "Briefing e arquivos recebidos pela Escala.";
         }
-      });
+      } catch (error) {
+        submitFailed = true;
+        submitMessage = error.message;
+      } finally {
+        document.body.inert = false;
+        sending = false;
+        render();
+        mount.querySelector(".submit-banner")?.scrollIntoView({ block: "nearest" });
+      }
     }
 
-    const btnDownloadJson = document.getElementById("btnDownloadJson");
-    if (btnDownloadJson) {
-      btnDownloadJson.addEventListener("click", function () {
-        const payload = buildBriefingPayload();
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        const slug = (state.obra.empreendimento || "briefing-escala").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        a.href = url;
-        a.download = slug + "-briefing-eletrico.json";
-        a.click();
-        URL.revokeObjectURL(url);
-      });
-    }
+    document.getElementById("btnSubmitBriefing")?.addEventListener("click", () => deliver(false));
+    document.getElementById("btnDownloadJson")?.addEventListener("click", () => deliver(true));
   }
 
   let renderedScreen;
@@ -2506,48 +2062,6 @@
       persist(true);
       render();
       if (alreadyHome) window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  }
-
-  if (btnCloseModal && linkModal) {
-    btnCloseModal.addEventListener("click", function () {
-      linkModal.hidden = true;
-    });
-    linkModal.addEventListener("click", function (e) {
-      if (e.target === linkModal) linkModal.hidden = true;
-    });
-  }
-
-  if (btnGenCopy) {
-    btnGenCopy.addEventListener("click", function () {
-      const chave = (genChave && genChave.value.trim().toUpperCase()) || "ESC-2026-01";
-      const proprietario = (genProp && genProp.value.trim()) || "";
-      const empreendimento = (genEmp && genEmp.value.trim()) || "";
-      const cidadeUf = (genCidade && genCidade.value.trim()) || "";
-      if (!empreendimento) {
-        if (genStatus) genStatus.textContent = "Informe ao menos o nome do empreendimento.";
-        return;
-      }
-      const fullUrl = S.buildClientUrl({
-        chave: chave,
-        proprietario: proprietario,
-        empreendimento: empreendimento,
-        cidadeUf: cidadeUf
-      });
-      if (genResultUrl) genResultUrl.value = fullUrl;
-      if (genResultWrap) genResultWrap.hidden = false;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(fullUrl).then(
-          function () {
-            if (genStatus) genStatus.textContent = "Link copiado para a área de transferência!";
-          },
-          function () {
-            if (genStatus) genStatus.textContent = "Link gerado abaixo — copie manualmente.";
-          }
-        );
-      } else if (genStatus) {
-        genStatus.textContent = "Link gerado abaixo — copie manualmente.";
-      }
     });
   }
 
@@ -2617,15 +2131,27 @@
       "Limpar rascunho"
     );
     if (!accepted) return;
+    try {
+      await drafts.write(draftKey, null);
+    } catch {
+      showSaveProblem();
+      return;
+    }
+    cepRequest++;
+    saveOrder++;
     state = createDefaultState();
+    submitMessage = "";
+    saveIndicator.textContent = "";
     voltageConfirmationResponse = "";
     cepLookupStatus = "";
     keyInputError = "";
-    localStorage.removeItem(STORAGE_KEY);
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   render();
   playSplash(false);
-})();
+})().catch(error => {
+  document.getElementById("stepMount").textContent = "Falha ao abrir o briefing. Recarregue a página.";
+  console.error(error);
+});

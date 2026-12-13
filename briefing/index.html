@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Briefing Elétrico · Escala Engenharia</title>
   <link rel="icon" type="image/png" href="../assets/escala-icon.png" />
-  <link rel="stylesheet" href="../styles.css?v=20261211-34" />
+  <link rel="stylesheet" href="../styles.css?v=20261212-1" />
   <script src="../core/fonte.js?v=20261211-2"></script>
   <script src="../core/motion.js?v=20261211-6"></script>
 </head>
@@ -101,57 +101,20 @@
         <button type="button" class="btn-clear" id="btnReset">Limpar rascunho</button>
       </div>
       <div class="action-right">
-        <span class="save-indicator" id="saveIndicator">Rascunho salvo</span>
+        <span class="save-indicator" role="status" id="saveIndicator"></span>
         <button type="button" class="btn-primary" id="btnNext">Continuar</button>
       </div>
     </div>
   </footer>
 
-  <div class="modal-backdrop" id="linkModal" hidden>
-    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
-      <div class="modal-head">
-        <div>
-          <span class="eyebrow" style="margin-bottom:4px">Uso interno · Equipe Escala</span>
-          <h2 id="linkModalTitle" class="modal-title">Gerar link com chave do empreendimento</h2>
-        </div>
-        <button type="button" class="btn-clear" id="btnCloseModal" style="font-size:18px;color:var(--ink-muted)">✕</button>
-      </div>
-      <p class="section-desc" style="margin-bottom:18px">
-        O cliente abrirá o site já com a tela de confirmação desse empreendimento para garantir que o briefing pertence à obra correta.
-      </p>
-      <div class="field-grid">
-        <div class="field">
-          <label for="genChave">Chave do empreendimento</label>
-          <input id="genChave" class="input" type="text" placeholder="Ex.: ESC-2026-14" />
-        </div>
-        <div class="field">
-          <label for="genCidade">Cidade / Estado <span class="field-hint">opcional</span></label>
-          <input id="genCidade" class="input" type="text" placeholder="Ex.: Ribeirão Preto / SP" />
-        </div>
-        <div class="field field-full">
-          <label for="genProp">Construtora / Proprietário</label>
-          <input id="genProp" class="input" type="text" placeholder="Ex.: Bild Desenvolvimento" />
-        </div>
-        <div class="field field-full">
-          <label for="genEmp">Nome do empreendimento</label>
-          <input id="genEmp" class="input" type="text" placeholder="Ex.: Residencial Jorge Tibiriçá" />
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn-primary" id="btnGenCopy">Gerar e copiar link</button>
-        <span class="cep-status" id="genStatus"></span>
-      </div>
-      <div class="generated-box" id="genResultWrap" hidden>
-        <input type="text" class="input" id="genResultUrl" readonly />
-      </div>
-    </div>
-  </div>
-
-  <script src="../core/dados-publicados.js?v=20261211"></script>
-  <script src="../core/store.js?v=20261211-2"></script>
+  <script src="../core/api.js"></script>
+  <script src="../core/briefing.js"></script>
+  <script src="../core/equipment.js"></script>
+  <script src="../core/form-controls.js"></script>
+  <script src="../core/drafts.js"></script>
   <script src="../core/dialogs.js"></script>
   <script src="../core/tensao.js"></script>
   <script src="../core/splash.js"></script>
-  <script src="../app.js?v=20261211-8"></script>
+  <script src="../app.js?v=20261212-1"></script>
 </body>
 </html>

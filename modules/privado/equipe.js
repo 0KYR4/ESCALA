@@ -1,6 +1,8 @@
 import { phaseKey, phaseName, projectStages, stageFor } from './gantt-fases.js?v=20261211-15';
 
 const store = window.EscalaStore;
+const workspace = window.EscalaWorkspace;
+const hasSchedule = workspace.can('gantt');
 const team = window.EscalaEquipe;
 const links = window.EscalaGanttVinculos;
 const esc = store.esc;
@@ -22,7 +24,7 @@ function render(assigned, people) {
     people.map(person => {
       const url = '#/equipe/' + encodeURIComponent(person.id);
       return '<li><div><a class="equipe-task-link" href="' + url + '">' + esc(person.name) + '</a>' +
-        '<div class="admin-row-meta">' + taskCount(assigned.get(person.id)?.length || 0) + '</div></div>' +
+        (hasSchedule ? '<div class="admin-row-meta">' + taskCount(assigned.get(person.id)?.length || 0) + '</div>' : '') + '</div>' +
         '<a class="btn-secondary-sm" href="' + url + '">Abrir painel →</a></li>';
     }).join('') + '</ul>';
 }
@@ -30,6 +32,10 @@ function render(assigned, people) {
 function renderBirthday(person) {
   const birthdays = window.EscalaAniversario;
   if (!birthdays) return '';
+  if (!workspace.canEdit('equipe')) {
+    const birthday = birthdays.formatBirthday(person.aniversario);
+    return birthday ? '<span class="admin-sub">Aniversário · ' + esc(birthday) + '</span>' : '';
+  }
   const isToday = birthdays.birthdaysToday().some(member => member.id === person.id);
   return '<div class="equipe-person-data"><label class="equipe-bday">Aniversário' +
     '<input class="input" data-bday="' + esc(person.id) + '" value="' + esc(birthdays.formatBirthday(person.aniversario)) +
@@ -205,6 +211,7 @@ function renderDashboard(person, tasks, data, stages) {
   const title = '<header class="module-head equipe-head"><h1 class="admin-title">' +
     esc(person.name) + '</h1>' + renderBirthday(person) + '</header>';
 
+  if (!hasSchedule) return { title: person.name, section: { bind: bindBirthday }, html: title };
   const priority = { late: 0, open: 1, done: 2 };
   const index = new Map(data.tree.map(task => [task.uid, task]));
   const parents = new Set(data.tree.map(task => task.pid));
@@ -261,8 +268,8 @@ function renderDashboard(person, tasks, data, stages) {
 
 function renderPage(personId) {
   const base = window.EscalaGanttBase;
-  const data = links.load(base);
-  const inactive = links.inactiveTaskIds(data.tree);
+  const data = hasSchedule ? links.load(base) : { tree: [] };
+  const inactive = hasSchedule ? links.inactiveTaskIds(data.tree) : new Set();
   const people = team.include(data.tree.map(task => task.person));
   const assigned = Map.groupBy(data.tree.filter(task => !task.sec && !inactive.has(task.uid)),
     task => team.memberId(task.personId || task.person));
@@ -274,14 +281,14 @@ function renderPage(personId) {
   try { id = team.memberId(decodeURIComponent(personId)); } catch { /* Rota inválida. */ }
   const person = people.find(member => member.id === id);
   if (!person) return { html: '<h1 class="admin-title">Colaborador não encontrado</h1>' };
-  return renderDashboard(person, assigned.get(person.id) || [], data, projectStages(base.tree));
+  return renderDashboard(person, assigned.get(person.id) || [], data, hasSchedule ? projectStages(base.tree) : []);
 }
 
 function bindBirthday(mount, ctx) {
   const B = window.EscalaAniversario;
   const input = mount.querySelector('[data-bday]');
   if (!input) return;
-  input.addEventListener('change', () => {
+  input.addEventListener('change', async () => {
     const value = B.parseBirthday(input.value);
     if (value === null) {
       input.setAttribute('aria-invalid', 'true');
@@ -289,8 +296,8 @@ function bindBirthday(mount, ctx) {
       return;
     }
     input.removeAttribute('aria-invalid');
-    try { team.update(input.dataset.bday, { aniversario: value }); }
-    catch { ctx.toast('Não foi possível guardar neste navegador.'); return; }
+    try { await team.update(input.dataset.bday, { aniversario: value }); }
+    catch { ctx.toast('Não foi possível guardar no servidor.'); return; }
     input.value = B.formatBirthday(value);
     ctx.toast(value ? 'Aniversário salvo: ' + B.longBirthday(value) + '.' : 'Aniversário removido.');
   });
@@ -299,7 +306,8 @@ function bindBirthday(mount, ctx) {
 
 function bind(mount, ctx) {
   const form = mount.querySelector('#equipeForm');
-  form.onsubmit = event => {
+  if (!workspace.canEdit('equipe')) { form.remove(); return; }
+  form.onsubmit = async event => {
     event.preventDefault();
     const name = form.elements.person.value.trim();
     const feedback = mount.querySelector('#equipeFeedback');
@@ -308,7 +316,7 @@ function bind(mount, ctx) {
       feedback.textContent = 'Essa pessoa já está na equipe.';
       return;
     }
-    try { team.include([name], { requireWrite: true }); } catch { feedback.textContent = 'Não foi possível guardar a pessoa neste navegador.'; return; }
+    try { await window.EscalaWorkspace.save({ team: team.include([name]) }); } catch { feedback.textContent = 'Não foi possível guardar a pessoa no servidor.'; return; }
     ctx.render();
     mount.querySelector('#equipeForm input').focus();
     ctx.toast('Pessoa adicionada à equipe.');

@@ -9,7 +9,7 @@ function phaseState(roots, children) {
   if (!roots.length) return 'unlinked';
   const leavesOf = task => children.has(task.uid) ? children.get(task.uid).flatMap(leavesOf) : [task];
   const leaves = roots.flatMap(leavesOf);
-  const progress = task => task.done ? 100 : Number(task.pct) || 0;
+  const progress = links.progressOf;
   if (leaves.every(task => progress(task) >= 100)) return 'done';
   if (leaves.some(task => progress(task) > 0) || roots.some(task => !task._edited && progress(task) > 0)) return 'active';
   return 'pending';

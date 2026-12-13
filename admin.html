@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Painel de Gerenciamento · Escala Engenharia</title>
   <link rel="icon" type="image/png" href="assets/escala-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=20261211-35" />
+  <link rel="stylesheet" href="styles.css" />
   <script src="core/fonte.js?v=20261211-2"></script>
   <script src="core/motion.js?v=20261211-6"></script>
 </head>
@@ -24,15 +24,17 @@
         </a>
       </div>
       <nav class="admin-topnav" aria-label="Atalhos">
-        <a href="#/clientes" id="navClients">Clientes</a>
+        <a href="#/clientes" id="navClients" hidden>Clientes</a>
+        <a href="#/config/acessos" id="navAccess" hidden>Acessos</a>
         <a href="#/config" id="navConfig">Configurações</a>
         <a href="index.html">Ver site →</a>
+        <button type="button" class="btn-clear" id="btnLogout">Sair</button>
       </nav>
     </div>
   </header>
 
   <main class="admin-shell">
-    <div id="adminMount" aria-live="polite"></div>
+    <div id="adminMount" aria-live="polite">Carregando painel…</div>
   </main>
 
   <div class="modal-backdrop" id="newProjectModal" hidden>
@@ -51,7 +53,7 @@
         </div>
         <div class="field">
           <label for="npResp">Responsável Escala</label>
-          <input id="npResp" class="input" type="text" placeholder="Ex.: Adriano / Marina" />
+          <input id="npResp" class="input" type="text" placeholder="Nome do responsável" />
         </div>
         <div class="field field-full">
           <label for="npClient">Cliente <span class="field-hint">opcional</span></label>
@@ -101,7 +103,10 @@
 
   <div class="toast-pill" id="toastPill" hidden></div>
 
-  <script src="core/dados-publicados.js?v=20261211"></script>
+  <script src="core/api.js"></script>
+  <script src="core/briefing.js"></script>
+  <script src="core/equipment.js"></script>
+  <script src="core/workspace.js"></script>
   <script src="core/store.js?v=20261211-2"></script>
   <script src="core/aniversario.js?v=20261211-2"></script>
   <script src="core/dialogs.js"></script>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Entrar no painel · Escala Engenharia</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="/assets/escala-icon.png">
+  <script defer src="/core/api.js"></script>
+  <script defer src="/core/login.js"></script>
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <a href="/" aria-label="Página inicial"><img class="brand-logo" src="/assets/escala-logo.png" alt="Escala Engenharia"></a>
+    <h1 id="loginTitle">Painel da equipe</h1>
+    <p class="admin-sub" id="loginHint">Entre com seu usuário e senha.</p>
+    <form id="loginForm">
+      <label class="field" hidden id="activationField">Código de ativação
+        <input class="input" name="code" disabled autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">Usuário
+        <input class="input" name="user" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+      </label>
+      <label class="field">Senha
+        <span class="login-password"><input class="input" name="password" type="password" required autocomplete="current-password">
+          <button type="button" id="showPassword" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button>
+        </span>
+      </label>
+      <label class="field" hidden id="confirmField">Confirmar senha
+        <input class="input" name="confirmation" type="password" disabled autocomplete="new-password">
+      </label>
+      <p role="alert" class="key-error"></p>
+      <button class="btn-primary" type="submit">Entrar</button>
+    </form>
+    <button class="text-link-subtle" type="button" id="activate" hidden>Ativar primeiro administrador</button>
+    <a class="login-footer" href="/briefing/">Ir para o briefing do cliente →</a>
+  </main>
+</body>
+</html>

@@ -1,4 +1,4 @@
-window.EscalaPublishedData = {
+{
   "version": "2026-12-11",
   "ganttSource": "time-c-geral-xlsx-c02a80b6650e",
   "clients": [
@@ -1107,4 +1107,4 @@ window.EscalaPublishedData = {
       "status": "Em andamento"
     }
   ]
-};
+}
